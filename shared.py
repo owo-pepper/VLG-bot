@@ -31,6 +31,7 @@ PREFIX_HELP = (
     "**Server Admin:** `setstatus <text>`, `say <text>`, `createcategory <name>`, "
     "`createchannel <name> [category_id]`, `createvoice <name> [category_id]`, "
     "`movechannel <#channel|id> <up|down>`, `cleancache`\n\n"
+    "**Countdown:** `newyear`\n"
     "Music uses slash commands: `/play`, `/queue`, `/skip`, `/stop`, and `/leave`."
 )
 

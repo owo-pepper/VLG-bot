@@ -16,6 +16,7 @@ from discord.ext import tasks
 from flask import Flask
 
 import afk
+import countdown
 import fun
 import music
 
@@ -93,6 +94,9 @@ fun.setup(bot, tree)
 # Registers the AFK system (slash + `!v` prefix)
 afk.setup(bot, tree)
 
+# Registers the New Year countdown (slash command)
+countdown.setup(bot, tree)
+
 # Global configuration variable trackers
 synced_once = False
 inactive_config = {}
@@ -161,6 +165,10 @@ async def handle_prefix_command(message: discord.Message, command: str, args: li
         await send(build_prefix_help())
         await send(fun.PREFIX_HELP)
         return
+
+    # --- NEW YEAR COUNTDOWN ---
+    if command == "newyear":
+        return await send(countdown.countdown_text())
 
     # --- AFK ---
     if command == "afk":
