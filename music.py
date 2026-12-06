@@ -22,6 +22,7 @@ import math
 import os
 import random
 import shutil
+import subprocess
 import tempfile
 import time
 from collections import deque
@@ -71,6 +72,19 @@ if os.path.exists(COOKIE_SRC):
 elif os.path.exists("cookies.txt"):
     YTDL_OPTIONS["cookiefile"] = "cookies.txt"
 
+
+def _has_libopus() -> bool:
+    """Not every FFmpeg build can encode Opus; check once at startup."""
+    try:
+        out = subprocess.run([FFMPEG_PATH, "-hide_banner", "-encoders"],
+                             capture_output=True, text=True, timeout=15).stdout
+        return "libopus" in out
+    except Exception:
+        return False
+
+
+HAS_LIBOPUS = _has_libopus()
+log.info("FFmpeg: %s (libopus: %s)", FFMPEG_PATH, HAS_LIBOPUS)
 
 FFMPEG_OPTIONS = {
     "before_options": "-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5",
@@ -162,6 +176,20 @@ def now_playing_embed(track: Track, player: GuildPlayer) -> discord.Embed:
     embed.add_field(name="Loop", value=LOOP_LABELS[player.loop], inline=True)
     embed.add_field(name="Volume", value=f"{int(player.volume * 100)}%", inline=True)
     return embed
+
+
+class CountingSource(discord.PCMVolumeTransformer):
+    """Fallback PCM source (used when FFmpeg has no Opus encoder)."""
+
+    def __init__(self, original: discord.AudioSource, volume: float):
+        super().__init__(original, volume=volume)
+        self.frames = 0
+
+    def read(self) -> bytes:
+        data = super().read()
+        if data:
+            self.frames += 1
+        return data
 
 
 class CountingOpusSource(discord.FFmpegOpusAudio):
@@ -318,11 +346,11 @@ async def _start_track(guild_id: int, vc: discord.VoiceClient,
             failed = error is not None or source.frames == 0
             if failed and player.current is track and not player.skip_flag:
                 player.skip_flag = True  # never loop a broken track
-                if error is not None:
-                    reason = str(error)
-                elif output:
+                if output:
                     # Signed stream links are long and secret-ish; leave them out
                     reason = output.splitlines()[-1].replace(track.stream_url, "<stream>")
+                elif error is not None:
+                    reason = str(error)
                 else:
                     reason = "FFmpeg produced no audio"
                 await _report_failure(player, track, reason)
@@ -335,20 +363,25 @@ async def _start_track(guild_id: int, vc: discord.VoiceClient,
         asyncio.run_coroutine_threadsafe(finish(error), client.loop)
 
     try:
-        # Volume is applied by FFmpeg when the track starts (/volume affects the
-        # next track). Base level is -8 dB (as before) so loud tracks don't clip.
-        gain = 10 ** (-8 / 20) * player.volume
+        before = "-loglevel error " + FFMPEG_OPTIONS["before_options"]
         kbps = max(64, min(int(vc.channel.bitrate / 1000), 384))
-        source = CountingOpusSource(
-            track.stream_url,
-            bitrate=kbps,
-            codec="libopus",
-            executable=FFMPEG_PATH,
-            stderr=errors,
-            before_options="-loglevel error " + FFMPEG_OPTIONS["before_options"],
-            options=f"-vn -af volume={gain:.3f} -application audio",
-        )
-        vc.play(source, after=after)
+        if HAS_LIBOPUS:
+            # Volume is applied by FFmpeg when the track starts (/volume affects
+            # the next track). Base level is -8 dB so loud tracks don't clip.
+            gain = 10 ** (-8 / 20) * player.volume
+            source = CountingOpusSource(
+                track.stream_url, bitrate=kbps, codec="libopus",
+                executable=FFMPEG_PATH, stderr=errors, before_options=before,
+                options=f"-vn -af volume={gain:.3f} -application audio",
+            )
+            vc.play(source, after=after)
+        else:
+            audio = discord.FFmpegPCMAudio(
+                track.stream_url, executable=FFMPEG_PATH, stderr=errors,
+                before_options=before, options=FFMPEG_OPTIONS["options"])
+            source = CountingSource(audio, volume=player.volume)
+            vc.play(source, after=after, bitrate=kbps, signal_type="music",
+                    expected_packet_loss=0.05)
     except Exception:
         if source is not None:
             source.cleanup()
