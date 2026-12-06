@@ -53,6 +53,9 @@ yt_dlp.utils.bug_reports_message = lambda *a, **k: ""
 # 🔧 REMOVED "noplaylist": True globally to allow parsing full collections
 YTDL_OPTIONS = {
     "format": "bestaudio/best",
+    # By default yt-dlp prefers the Opus codec over bitrate, which on SoundCloud
+    # picks a 64 kbps stream over the 128 kbps MP3. Rank by bitrate first.
+    "format_sort": ["abr", "asr"],
     "quiet": True,
     "no_warnings": True,
     "source_address": "0.0.0.0",
@@ -332,7 +335,11 @@ async def _start_track(guild_id: int, vc: discord.VoiceClient,
                    "before_options": "-loglevel error " + FFMPEG_OPTIONS["before_options"]}
         audio = discord.FFmpegPCMAudio(track.stream_url, stderr=errors, **options)
         source = CountingSource(audio, volume=player.volume)
-        vc.play(source, after=after)
+        # Encode at the voice channel's bitrate (the default is a low-ish 128 kbps)
+        # and tune Opus for music instead of speech.
+        kbps = max(64, min(int(vc.channel.bitrate / 1000), 384))
+        vc.play(source, after=after, bitrate=kbps, signal_type="music",
+                expected_packet_loss=0.05)
     except Exception:
         if source is not None:
             source.cleanup()
