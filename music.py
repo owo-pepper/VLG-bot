@@ -370,7 +370,9 @@ async def _start_track(guild_id: int, vc: discord.VoiceClient,
             # the next track). Base level is -8 dB so loud tracks don't clip.
             gain = 10 ** (-8 / 20) * player.volume
             source = CountingOpusSource(
-                track.stream_url, bitrate=kbps, codec="libopus",
+            # discord.py treats codec "opus"/"libopus"/"copy" as stream copy (no
+            # filters allowed); any other value makes FFmpeg encode with libopus.
+                track.stream_url, bitrate=kbps, codec="opus_encode",
                 executable=FFMPEG_PATH, stderr=errors, before_options=before,
                 options=f"-vn -af volume={gain:.3f} -application audio",
             )
