@@ -164,11 +164,15 @@ def now_playing_embed(track: Track, player: GuildPlayer) -> discord.Embed:
     return embed
 
 
-class CountingSource(discord.PCMVolumeTransformer):
-    """Volume control that also records whether FFmpeg produced any audio."""
+class CountingOpusSource(discord.FFmpegOpusAudio):
+    """FFmpeg-encoded Opus that also records whether any audio was produced.
 
-    def __init__(self, original: discord.AudioSource, volume: float):
-        super().__init__(original, volume=volume)
+    FFmpeg does the decoding and Opus encoding in its own process, so the bot
+    only forwards ready-made packets instead of encoding in Python.
+    """
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
         self.frames = 0
 
     def read(self) -> bytes:
@@ -331,15 +335,20 @@ async def _start_track(guild_id: int, vc: discord.VoiceClient,
         asyncio.run_coroutine_threadsafe(finish(error), client.loop)
 
     try:
-        options = {**FFMPEG_OPTIONS,
-                   "before_options": "-loglevel error " + FFMPEG_OPTIONS["before_options"]}
-        audio = discord.FFmpegPCMAudio(track.stream_url, stderr=errors, **options)
-        source = CountingSource(audio, volume=player.volume)
-        # Encode at the voice channel's bitrate (the default is a low-ish 128 kbps)
-        # and tune Opus for music instead of speech.
+        # Volume is applied by FFmpeg when the track starts (/volume affects the
+        # next track). Base level is -8 dB (as before) so loud tracks don't clip.
+        gain = 10 ** (-8 / 20) * player.volume
         kbps = max(64, min(int(vc.channel.bitrate / 1000), 384))
-        vc.play(source, after=after, bitrate=kbps, signal_type="music",
-                expected_packet_loss=0.05)
+        source = CountingOpusSource(
+            track.stream_url,
+            bitrate=kbps,
+            codec="libopus",
+            executable=FFMPEG_PATH,
+            stderr=errors,
+            before_options="-loglevel error " + FFMPEG_OPTIONS["before_options"],
+            options=f"-vn -af volume={gain:.3f} -application audio",
+        )
+        vc.play(source, after=after)
     except Exception:
         if source is not None:
             source.cleanup()
@@ -736,11 +745,8 @@ async def volume(interaction: discord.Interaction, level: app_commands.Range[int
     player = get_player(interaction.guild.id)
     player.volume = level / 100
 
-    vc = interaction.guild.voice_client
-    if vc and vc.source:
-        vc.source.volume = player.volume
-
-    await interaction.response.send_message(f"🔊 Volume set to **{level}%**")
+    await interaction.response.send_message(
+        f"🔊 Volume set to **{level}%** (applies from the next track)")
 
 
 @app_commands.command(name="shuffle", description="Shuffle the queue")
