@@ -17,6 +17,7 @@ from discord.ext import tasks
 from flask import Flask
 
 import afk
+import ai_responses
 import countdown
 import fun
 import levels
@@ -237,7 +238,7 @@ async def handle_prefix_command(message: discord.Message, command: str, args: li
         return await send(await afk.prefix_afk(message, reason))
 
     if command == "afklist":
-        return await send(embed=await afk.prefix_afklist())
+        return await send(embed=await afk.prefix_afklist(guild))
 
     # --- SET STATUS ---
     if command == "setstatus":
@@ -522,6 +523,13 @@ async def handle_prefix_command(message: discord.Message, command: str, args: li
 @tasks.loop(minutes=1)
 async def check_inactivity_timers():
     """Loops every 60 seconds to monitor server playback inactivity."""
+    # Once an hour (and at startup), enforce the AI memory retention period.
+    if check_inactivity_timers.current_loop % 60 == 0:
+        try:
+            ai_responses.purge_expired()
+        except Exception:
+            logger.exception("Could not delete expired AI memory")
+
     for guild_id, info in list(inactive_config.items()):
         guild = bot.get_guild(guild_id)
         if not guild:

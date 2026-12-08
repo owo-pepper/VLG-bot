@@ -1,0 +1,11 @@
+# Keep secrets and local data out of the image
+.env
+.env.*
+cookies.txt
+*.db
+*.db-*
+backups/
+.git
+.venv/
+venv/
+__pycache__/

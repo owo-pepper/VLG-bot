@@ -121,8 +121,10 @@ async def handle_message(message: discord.Message) -> bool:
     return False
 
 
-async def afklist_embed() -> discord.Embed:
-    if not AFK_USERS:
+async def afklist_embed(guild: discord.Guild | None) -> discord.Embed:
+    # Only list members of this server, never people from other servers.
+    here = [info for user_id, info in AFK_USERS.items() if guild and guild.get_member(user_id)]
+    if not here:
         embed = discord.Embed(color=0x95A5A6)
         embed.set_author(name="📴 AFK List")
         embed.description = "No one is AFK right now"
@@ -130,13 +132,13 @@ async def afklist_embed() -> discord.Embed:
 
     now = time.time()
     lines = []
-    for info in AFK_USERS.values():
+    for info in here:
         duration = format_duration(now - float(info.get("timestamp", now)))
         reason = str(info.get("reason", "AFK")).strip() or "AFK"
         lines.append(f"• **{info.get('name', 'Unknown')}** — *{reason}* ({duration} ago)")
 
     embed = discord.Embed(color=0xF39C12)
-    embed.set_author(name=f"📴 AFK List ({len(AFK_USERS)} user{'s' if len(AFK_USERS) != 1 else ''})")
+    embed.set_author(name=f"📴 AFK List ({len(here)} user{'s' if len(here) != 1 else ''})")
     embed.description = "\n".join(lines)
     return embed
 
@@ -156,8 +158,8 @@ async def prefix_afk(message: discord.Message, reason: str = "AFK") -> str:
     return f"📴 **{message.author.display_name}** is now AFK — *{cleaned_reason}*"
 
 
-async def prefix_afklist() -> discord.Embed:
-    return await afklist_embed()
+async def prefix_afklist(guild: discord.Guild) -> discord.Embed:
+    return await afklist_embed(guild)
 
 
 async def slash_afk(interaction: discord.Interaction, reason: str = "AFK") -> None:
@@ -198,7 +200,7 @@ def setup(bot: discord.Client, tree: app_commands.CommandTree) -> None:
 
     @tree.command(name="afklist", description="List everyone who is currently AFK")
     async def afklist_command(interaction: discord.Interaction):
-        await interaction.response.send_message(embed=await afklist_embed())
+        await interaction.response.send_message(embed=await afklist_embed(interaction.guild))
 
     bot.afk_state = AFK_USERS
     return None
