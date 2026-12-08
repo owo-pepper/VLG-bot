@@ -16,9 +16,9 @@ import fun
 
 logger = logging.getLogger("vlg_bot")
 
-# Total messages needed for level L is LEVEL_BASE * L * (L + 1).
-# With 5: level 1 = 10, level 5 = 150, level 10 = 550, level 20 = 2,100.
-LEVEL_BASE = 5
+# Every level takes the same number of messages.
+# With 15: level 1 = 15, level 10 = 150, level 50 = 750, level 100 = 1,500.
+MESSAGES_PER_LEVEL = 15
 
 _ROLE_NAME = re.compile(r"^[\W_]*(?:level|lvl|lv)[\s\-_.:#]*(\d{1,4})(?!\d)", re.IGNORECASE)
 
@@ -39,14 +39,11 @@ PREFIX_HELP = (
 
 # ====================== LEVEL MATH ======================
 def messages_for_level(level: int) -> int:
-    return LEVEL_BASE * level * (level + 1)
+    return MESSAGES_PER_LEVEL * level
 
 
 def level_for_messages(total: int) -> int:
-    level = 0
-    while total >= messages_for_level(level + 1):
-        level += 1
-    return level
+    return max(total, 0) // MESSAGES_PER_LEVEL
 
 
 def get_total(guild_id: int, user_id: int) -> int:
