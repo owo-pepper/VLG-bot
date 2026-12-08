@@ -18,6 +18,7 @@ from flask import Flask
 import afk
 import countdown
 import fun
+import levels
 import music
 
 # ====================== LOGGING ======================
@@ -97,6 +98,9 @@ afk.setup(bot, tree)
 # Registers the New Year countdown (slash command)
 countdown.setup(bot, tree)
 
+# Registers the level / level role system (slash + `!v` prefix)
+levels.setup(tree, lambda user, guild: is_authorized_user(user, guild))
+
 # Global configuration variable trackers
 synced_once = False
 inactive_config = {}
@@ -154,6 +158,10 @@ async def handle_prefix_command(message: discord.Message, command: str, args: li
     if await fun.handle_prefix(message, command, args, privileged=message_is_authorized(message)):
         return
 
+    # Level commands live in levels.py
+    if await levels.handle_prefix(message, command, args, privileged=message_is_authorized(message)):
+        return
+
     async def deny_admin():
         await send("❌ **Access Denied:** Missing privileges.")
 
@@ -163,7 +171,7 @@ async def handle_prefix_command(message: discord.Message, command: str, args: li
     # --- HELP ---
     if command == "help":
         await send(build_prefix_help())
-        await send(fun.PREFIX_HELP)
+        await send(f"{fun.PREFIX_HELP}\n{levels.PREFIX_HELP}")
         return
 
     # --- NEW YEAR COUNTDOWN ---
@@ -604,8 +612,9 @@ async def on_message(message: discord.Message):
 
     try:
         await fun.on_message(message)
+        await levels.on_message(message)
     except Exception:
-        logger.exception("Unhandled error in fun.on_message")
+        logger.exception("Unhandled error while counting messages / leveling")
 
     is_dev = message.author.id in TRUSTED_DEV_IDS
     is_owner = message.author.id == message.guild.owner_id
