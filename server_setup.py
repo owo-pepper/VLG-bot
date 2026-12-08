@@ -39,7 +39,17 @@ def ensure_schema() -> None:
     conn.close()
 
 
+_config_cache: dict[int, dict[str, Any]] = {}
+
+
 def get_server_config(guild_id: int) -> dict[str, Any]:
+    """Settings for one server. Cached, because they are read on every message."""
+    if guild_id not in _config_cache:
+        _config_cache[guild_id] = _read_server_config(guild_id)
+    return dict(_config_cache[guild_id])
+
+
+def _read_server_config(guild_id: int) -> dict[str, Any]:
     ensure_schema()
     with _connect_db() as conn:
         row = conn.execute(
@@ -105,6 +115,7 @@ def update_server_config(guild_id: int, **values: Any) -> None:
             ),
         )
         conn.commit()
+    _config_cache.pop(guild_id, None)
 
 
 def _parse_channel_token(guild: discord.Guild, value: str) -> discord.abc.GuildChannel | None:
@@ -154,16 +165,16 @@ async def handle_member_join(member: discord.Member) -> None:
         return
 
     channel = member.guild.get_channel(channel_id)
-    if channel is None:
+    if not hasattr(channel, "send"):  # missing, or a category
         return
 
-    message = config["welcome_message"].format(
-        user=member.mention,
-        member=member.mention,
-        server=member.guild.name,
-        username=member.name,
-        guild=member.guild.name,
-    )
+    # Plain replacement, so a stray { or } in the saved text can't break welcomes.
+    message = config["welcome_message"]
+    for placeholder, value in (
+        ("{user}", member.mention), ("{member}", member.mention), ("{username}", member.name),
+        ("{server}", member.guild.name), ("{guild}", member.guild.name),
+    ):
+        message = message.replace(placeholder, value)
 
     try:
         await channel.send(message)

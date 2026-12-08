@@ -4,7 +4,9 @@ from typing import Any
 import discord
 from discord import app_commands
 
-AFK_USERS: dict[int, dict[str, Any]] = {}
+import storage
+
+AFK_USERS: dict[int, dict[str, Any]] = storage.load("afk")
 IGNORED_MESSAGES: set[int] = set()
 _AI_BOT: discord.Client | None = None
 
@@ -41,13 +43,14 @@ async def set_afk(member: discord.Member, reason: str = "AFK") -> str:
         "reason": cleaned_reason,
         "timestamp": now,
     }
+    storage.save("afk", AFK_USERS)
     return f"📴 **{member.display_name}** is now AFK — *{cleaned_reason}*"
 
 
 async def remove_afk(member: discord.Member) -> dict[str, Any] | None:
     info = AFK_USERS.pop(member.id, None)
-    if info is None:
-        return None
+    if info is not None:
+        storage.save("afk", AFK_USERS)
     return info
 
 
@@ -148,6 +151,7 @@ async def prefix_afk(message: discord.Message, reason: str = "AFK") -> str:
         "reason": cleaned_reason,
         "timestamp": time.time(),
     }
+    storage.save("afk", AFK_USERS)
     IGNORED_MESSAGES.add(message.id)
     return f"📴 **{message.author.display_name}** is now AFK — *{cleaned_reason}*"
 
@@ -186,14 +190,6 @@ def setup(bot: discord.Client, tree: app_commands.CommandTree) -> None:
 
     # Register the server setup commands during normal bot startup.
     _get_setup_wizard().setup(bot, tree)
-
-    @bot.event
-    async def on_member_join(member: discord.Member):
-        await _get_setup_wizard().handle_member_join(member)
-
-    @bot.event
-    async def on_message(message: discord.Message):
-        await handle_message(message)
 
     @tree.command(name="afk", description="Set yourself as AFK")
     @app_commands.describe(reason="Why are you AFK?")

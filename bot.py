@@ -1,9 +1,10 @@
+import env_loader  # noqa: F401  (must stay first: loads .env before other modules)
+
 import os
 import random
 import re
 import sys
 import time
-import traceback
 import logging
 import asyncio
 from datetime import timedelta
@@ -20,10 +21,15 @@ import countdown
 import fun
 import levels
 import music
+import server_setup
+import storage
 
 # ====================== LOGGING ======================
 LOG_LEVEL = os.environ.get("LOG_LEVEL", "INFO").upper()
 LOG_CHANNEL_NAME = "bot-logs"
+GENERIC_ERROR = "Something went wrong. The details are in the bot's logs. (VLG-SYS-001)"
+# Technical logs can mention any server, so they only go to the server you choose.
+LOG_GUILD_ID = os.environ.get("LOG_GUILD_ID", "").strip()
 
 
 class DiscordLogHandler(logging.Handler):
@@ -34,11 +40,9 @@ class DiscordLogHandler(logging.Handler):
         self.bot = bot
 
     def _find_log_channel(self):
-        for guild in self.bot.guilds:
-            channel = discord.utils.get(guild.text_channels, name=LOG_CHANNEL_NAME)
-            if channel is not None:
-                return channel
-        return None
+        if not LOG_GUILD_ID.isdigit():
+            return None
+        return get_log_channel(self.bot.get_guild(int(LOG_GUILD_ID)))
 
     def emit(self, record):
         if not self.bot or not self.bot.is_ready():
@@ -103,7 +107,10 @@ levels.setup(tree, lambda user, guild: is_authorized_user(user, guild))
 
 # Global configuration variable trackers
 synced_once = False
-inactive_config = {}
+inactive_config = {
+    guild_id: {"channel_id": channel_id, "idle_since": None}
+    for guild_id, channel_id in storage.load("inactive_channels").items()
+}
 
 # Permission helpers, shared content and prefix-parsing helpers live in shared.py
 from shared import *  # noqa: F401,F403
@@ -115,7 +122,48 @@ logger.addHandler(DiscordLogHandler(bot))
 def get_log_channel(guild: Optional[discord.Guild]):
     if guild is None:
         return None
+    channel_id = server_setup.get_server_config(guild.id)["log_channel_id"]
+    channel = guild.get_channel(channel_id) if channel_id else None
+    if isinstance(channel, discord.TextChannel):
+        return channel
     return discord.utils.get(guild.text_channels, name=LOG_CHANNEL_NAME)
+
+
+async def send_mod_log(guild: discord.Guild, actor: discord.abc.User, action: str,
+                       target: discord.abc.User, reason: Optional[str] = None):
+    """Post a moderation action to the channel chosen in /setup, if any."""
+    channel_id = server_setup.get_server_config(guild.id)["moderation_channel_id"]
+    channel = guild.get_channel(channel_id) if channel_id else None
+    if not isinstance(channel, discord.TextChannel):
+        return
+    embed = discord.Embed(title=f"Moderation: {action}", color=discord.Color.orange())
+    embed.add_field(name="Member", value=f"{target.mention} (`{target.id}`)", inline=False)
+    embed.add_field(name="Moderator", value=actor.mention, inline=False)
+    if reason:
+        embed.add_field(name="Reason", value=truncate_text(reason), inline=False)
+    try:
+        await channel.send(embed=embed)
+    except discord.HTTPException:
+        pass
+
+
+def match_prefix(content: str, guild_id: int) -> Optional[str]:
+    """Return the text after the command prefix, or None if this isn't a command.
+    `!v` always works; a prefix chosen in /setup works as well."""
+    legacy = re.match(r"(?is)^!v(.*)$", content)
+    if legacy:
+        return legacy.group(1).strip()
+    prefix = server_setup.get_server_config(guild_id)["prefix"].strip()
+    if not prefix or len(prefix) > 10 or not content.lower().startswith(prefix.lower()):
+        return None
+    rest = content[len(prefix):]
+    # A word-like prefix ("vlg") needs a space after it, so normal words don't trigger it.
+    if prefix[-1].isalnum() and rest and not rest[0].isspace():
+        return None
+    # A lone one-character prefix such as "?" shouldn't print the help text.
+    if not rest.strip() and len(prefix) < 2:
+        return None
+    return rest.strip()
 
 
 def truncate_text(value: str, limit: int = 1000) -> str:
@@ -172,6 +220,9 @@ async def handle_prefix_command(message: discord.Message, command: str, args: li
     if command == "help":
         await send(build_prefix_help())
         await send(f"{fun.PREFIX_HELP}\n{levels.PREFIX_HELP}")
+        prefix = server_setup.get_server_config(guild.id)["prefix"]
+        if prefix.lower() != "!v":
+            await send(f"This server's prefix `{prefix}` works in place of `!v`.")
         return
 
     # --- NEW YEAR COUNTDOWN ---
@@ -318,6 +369,7 @@ async def handle_prefix_command(message: discord.Message, command: str, args: li
         reason = " ".join(rest) or "No reason provided"
         try:
             await member.kick(reason=f"{author} | {reason}")
+            await send_mod_log(guild, author, "Kick", member, reason)
             return await send(f"{member} has been kicked.\nReason: {reason}")
         except discord.Forbidden:
             return await send("I don't have permission to kick this member. (error code e13)")
@@ -335,6 +387,7 @@ async def handle_prefix_command(message: discord.Message, command: str, args: li
         reason = " ".join(rest) or "No reason provided"
         try:
             await member.ban(reason=f"{author} | {reason}")
+            await send_mod_log(guild, author, "Ban", member, reason)
             return await send(f"{member} has been banned.\nReason: {reason}")
         except discord.Forbidden:
             return await send("I don't have permission to ban this member.")
@@ -355,6 +408,7 @@ async def handle_prefix_command(message: discord.Message, command: str, args: li
         reason = " ".join(rest[1:]) or "No reason provided"
         try:
             await member.timeout(timedelta(minutes=minutes), reason=f"{author} | {reason}")
+            await send_mod_log(guild, author, f"Timeout ({minutes} min)", member, reason)
             return await send(f"{member} has been timed out for {minutes} minutes.\nReason: {reason}")
         except discord.Forbidden:
             return await send("I don't have permission to timeout this member.")
@@ -368,6 +422,7 @@ async def handle_prefix_command(message: discord.Message, command: str, args: li
             return await send("❌ **Usage:** `!v removetimeout @member`")
         try:
             await member.timeout(None)
+            await send_mod_log(guild, author, "Timeout removed", member)
             return await send(f"Timeout removed from {member}.")
         except discord.Forbidden:
             return await send("I don't have permission to remove the timeout.")
@@ -550,6 +605,7 @@ async def on_guild_remove(guild: discord.Guild):
 
 @bot.event
 async def on_member_join(member: discord.Member):
+    await server_setup.handle_member_join(member)
     await send_log_embed(
         member.guild,
         "Member Joined",
@@ -699,6 +755,8 @@ async def on_message(message: discord.Message):
                 return
 
             inactive_config[message.guild.id] = {"channel_id": vc_channel.id, "idle_since": None}
+            storage.save("inactive_channels",
+                         {gid: info["channel_id"] for gid, info in inactive_config.items()})
             await message.channel.send(
                 f"**Inactive Channel activated**, I will automatically join **{vc_channel.name}**.")
 
@@ -711,16 +769,15 @@ async def on_message(message: discord.Message):
             logger.exception("Failed to map inactivity channel")
         return
 
-    prefix_match = re.match(r"(?i)^!v(?:\s+)?(.*)$", content)
-    if prefix_match:
-        command_text = prefix_match.group(1).strip()
+    command_text = match_prefix(content, message.guild.id)
+    if command_text is not None:
         if not command_text:
             try:
                 await handle_prefix_command(message, "help", [])
             except Exception:
                 logger.exception("Unhandled error in !v help")
                 try:
-                    await message.channel.send(f"Something went wrong: `{traceback.format_exc()[:300]}`")
+                    await message.channel.send(GENERIC_ERROR)
                 except discord.HTTPException:
                     pass
             return
@@ -732,7 +789,7 @@ async def on_message(message: discord.Message):
             except Exception:
                 logger.exception("Unhandled error in !v prefix command %s", parts[0])
                 try:
-                    await message.channel.send(f"Something went wrong: `{traceback.format_exc()[:300]}`")
+                    await message.channel.send(GENERIC_ERROR)
                 except discord.HTTPException:
                     pass
         return
@@ -813,7 +870,7 @@ async def on_guild_channel_delete(channel: discord.abc.GuildChannel):
     if not log_channel:
         return
 
-    if channel.name == LOG_CHANNEL_NAME:
+    if channel.id == log_channel.id:
         return
 
     embed = discord.Embed(
@@ -843,8 +900,8 @@ async def on_app_command_error(interaction: discord.Interaction, error: app_comm
         msg = "You can't use this command."
     else:
         original = getattr(error, "original", error)
-        logger.exception("Unhandled slash command error: %s", original)
-        msg = f"Something went wrong: `{str(original)[:300]}`"
+        logger.error("Unhandled slash command error", exc_info=original)
+        msg = GENERIC_ERROR
 
     try:
         if interaction.response.is_done():
@@ -968,6 +1025,7 @@ async def kick(interaction: discord.Interaction, member: discord.Member, reason:
     try:
         await member.kick(reason=f"{interaction.user} | {reason}")
         await interaction.response.send_message(f"{member} has been kicked.\nReason: {reason}")
+        await send_mod_log(interaction.guild, interaction.user, "Kick", member, reason)
     except discord.Forbidden:
         await interaction.response.send_message(
             "I don't have permission to kick this member. (error code e13)", ephemeral=True)
@@ -993,6 +1051,7 @@ async def ban(
     try:
         await member.ban(reason=f"{interaction.user} | {reason}", delete_message_seconds=delete_days * 86400)
         await interaction.response.send_message(f"{member} has been banned.\nReason: {reason}")
+        await send_mod_log(interaction.guild, interaction.user, "Ban", member, reason)
     except discord.Forbidden:
         await interaction.response.send_message("I don't have permission to ban this member.", ephemeral=True)
 
@@ -1018,6 +1077,7 @@ async def timeout(
         await member.timeout(timedelta(minutes=minutes), reason=f"{interaction.user} | {reason}")
         await interaction.response.send_message(
             f"{member} has been timed out for {minutes} minutes.\nReason: {reason}")
+        await send_mod_log(interaction.guild, interaction.user, f"Timeout ({minutes} min)", member, reason)
     except discord.Forbidden:
         await interaction.response.send_message("I don't have permission to timeout this member.", ephemeral=True)
 
@@ -1029,6 +1089,7 @@ async def removetimeout(interaction: discord.Interaction, member: discord.Member
     try:
         await member.timeout(None)
         await interaction.response.send_message(f"Timeout removed from {member}.")
+        await send_mod_log(interaction.guild, interaction.user, "Timeout removed", member)
     except discord.Forbidden:
         await interaction.response.send_message("I don't have permission to remove the timeout.", ephemeral=True)
 

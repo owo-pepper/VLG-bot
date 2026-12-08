@@ -72,24 +72,28 @@ Because memory is shared within a server, let members know before enabling it. F
 ```text
 .
 ├── .env.example          # Example environment configuration
-├── .gitignore           # Git ignore rules
+├── .gitignore            # Git ignore rules
 ├── Dockerfile            # Docker image definition
 ├── README.md             # Project documentation
 ├── afk.py                # AFK tracking logic
 ├── ai_responses.py       # Gemini reply handling
 ├── bot.py                # Main bot entry point and command registration
-├── fun.py                # Fun and utility commands
+├── countdown.py          # New Year countdown
+├── env_loader.py         # Loads .env and sets the database location
+├── error_codes.py        # Error code list
+├── fun.py                # Fun commands and message counting
+├── levels.py             # Levels and level roles
 ├── music.py              # Music commands and playback logic
 ├── requirements.txt      # Python dependencies
 ├── scripts/
-│   └── init_db.py       # Initializes the SQLite database
+│   └── init_db.py        # Initializes the SQLite database
 ├── server_setup.py       # Server setup and config helpers
 ├── shared.py             # Shared helper functions and permission logic
-├── bot.db                # Generated SQLite database at runtime
-└── main (1).py           # Legacy or duplicate script kept for reference
+├── storage.py            # Saves AFK status and idle voice channels
+└── bot.db                # Generated SQLite database at runtime
 ```
 
-Note: this repository has some older or duplicate files from earlier development iterations. The active bot entry point is `bot.py`.
+The bot entry point is `bot.py`.
 
 ## Requirements
 
@@ -103,7 +107,7 @@ Note: this repository has some older or duplicate files from earlier development
 Clone the repository:
 
 ```bash
-git clone https://github.com/ahnitpa/VLG-bot.git
+git clone https://github.com/owo-pepper/VLG-bot.git
 cd VLG-bot
 ```
 
@@ -128,7 +132,7 @@ python scripts/init_db.py
 
 ## Configuration
 
-Set these environment variables in your deployment environment or shell:
+Copy `.env.example` to `.env` and fill it in, or set these environment variables in your deployment environment or shell:
 
 - `TOKEN`: Discord bot token
 - `GEMINI_API_KEY`: Gemini API key
@@ -136,6 +140,7 @@ Set these environment variables in your deployment environment or shell:
 - `DB_PATH`: Optional SQLite database path; use a persistent location if you need data to survive restarts
 - `PORT`: Optional port for the keep-alive web endpoint
 - `LOG_LEVEL`: Optional logging level, for example `INFO` or `DEBUG`
+- `LOG_GUILD_ID`: Optional server ID whose log channel receives the bot's technical logs
 
 In the Discord Developer Portal, enable Message Content Intent. The bot also needs permission to view and send messages in the relevant channels.
 
@@ -146,6 +151,20 @@ python bot.py
 ```
 
 The bot starts the Discord client and a small Flask keep-alive endpoint for hosted environments.
+
+## Running on a Mac
+
+After installing, run:
+
+```bash
+cp .env.example .env
+open -e .env        # add your TOKEN, then save
+caffeinate -i python bot.py
+```
+
+`caffeinate -i` stops the Mac from idle-sleeping while the bot runs. Closing the lid can still put it to sleep, and the bot is offline while the Mac sleeps.
+
+Data is saved in `bot.db` next to `bot.py`. To back it up, stop the bot and copy that file.
 
 ## Docker
 
@@ -214,7 +233,7 @@ This project does not currently include a dedicated license file. If you want to
 
 VLG Bot stores only the data needed to provide its features. This section describes the bot's own storage; Discord and Gemini may process data under their respective policies.
 
-- **What is stored:** Discord server and user IDs, economy/leveling data (such as coins, XP, inventory, and cooldowns), server settings, and per-server message totals. If AI memory is used, the bot also stores the prompted conversation text, its reply, and the participating member's ID and names.
+- **What is stored:** Discord server and user IDs, economy/leveling data (such as coins, XP, inventory, and cooldowns), server settings, per-server message totals, AFK status and reasons, and idle voice channel choices. If AI memory is used, the bot also stores the prompted conversation text, its reply, and the participating member's ID and names.
 - **How long it is kept:** AI conversation memory is limited to the latest 20 exchanges per server and is removed after 30 days. Other saved records, including economy data, settings, and message totals, have no automatic expiry and remain in the database until removed or the database file is deleted.
 - **AI processing:** When the AI reply feature is used, the relevant prompt and conversation context are sent to Gemini to generate a response. Avoid sharing sensitive information with the bot.
 - **Deletion:** Members can use `/ai-memory-forget` to remove their AI exchanges in a server; a member with Manage Server can use `/ai-memory-clear` to clear that server's AI memory. Other stored records can be removed by deleting the corresponding database data or database file; deleting the file removes all locally stored bot data.
