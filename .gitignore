@@ -1,0 +1,16 @@
+# Secrets
+.env
+.env.*
+!.env.example
+cookies.txt
+
+# Local data
+*.db
+*.db-*
+
+# Python / macOS
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.DS_Store

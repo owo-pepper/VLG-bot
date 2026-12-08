@@ -19,7 +19,7 @@ TRUSTED_DEV_IDS = [
 # ====================== PREFIX HELP ======================
 PREFIX_HELP = (
     "**📖 VLG Bot — `!v` Commands**\n\n"
-    "**Fun:** `coinflip`, `steal @member`, `rate <thing>`, `8ball <question>`, "
+    "**Fun:** `coinflip`, `rate <thing>`, `8ball <question>`, "
     "`slap @member`, `roast @member`, `qna [food|gaming|life]`\n"
     "**Utility:** `ping`, `afk [reason]`, `afklist`, `avatar [@member]`, `whois [@member]`, "
     "`leaderboard [scan]`, `devlist`\n"

@@ -35,6 +35,8 @@ import discord
 import yt_dlp
 from discord import app_commands
 
+from shared import is_authorized_user
+
 # ============================================================
 # SETTINGS
 # ============================================================
@@ -574,6 +576,39 @@ async def on_voice_state_update(member: discord.Member,
 
 
 # ============================================================
+# WHO MAY CONTROL PLAYBACK
+# ============================================================
+
+def same_voice_channel():
+    """Require listeners to be in the bot's channel. Admins, owner and devs always pass."""
+    async def predicate(interaction: discord.Interaction) -> bool:
+        guild = interaction.guild
+        vc = guild.voice_client if guild else None
+        if vc is None or is_authorized_user(interaction.user, guild):
+            return True
+        voice = interaction.user.voice
+        if voice and voice.channel == vc.channel:
+            return True
+        await interaction.response.send_message(
+            "❌ You must be in the same voice channel as me.", ephemeral=True)
+        return False
+    return app_commands.check(predicate)
+
+
+def busy_elsewhere(interaction: discord.Interaction, channel) -> bool:
+    """True if moving to `channel` would take music away from other listeners."""
+    vc = interaction.guild.voice_client
+    if vc is None or vc.channel == channel or not (vc.is_playing() or vc.is_paused()):
+        return False
+    if is_authorized_user(interaction.user, interaction.guild):
+        return False
+    return any(not member.bot for member in vc.channel.members)
+
+
+BUSY_MESSAGE = "❌ I'm playing for people in another voice channel."
+
+
+# ============================================================
 # SLASH COMMANDS
 # ============================================================
 
@@ -586,6 +621,9 @@ async def join(interaction: discord.Interaction):
 
     channel = interaction.user.voice.channel
     vc = interaction.guild.voice_client
+    if busy_elsewhere(interaction, channel):
+        await interaction.response.send_message(BUSY_MESSAGE, ephemeral=True)
+        return
     get_player(interaction.guild.id).text_channel = interaction.channel
 
     try:
@@ -607,6 +645,7 @@ async def join(interaction: discord.Interaction):
 
 
 @app_commands.command(name="leave", description="Make the bot leave the voice channel")
+@same_voice_channel()
 async def leave(interaction: discord.Interaction):
     vc = interaction.guild.voice_client
     if vc is None:
@@ -632,6 +671,9 @@ async def play(interaction: discord.Interaction, query: str):
 
     channel = interaction.user.voice.channel
     vc = interaction.guild.voice_client
+    if busy_elsewhere(interaction, channel):
+        await interaction.followup.send(BUSY_MESSAGE, ephemeral=True)
+        return
 
     try:
         # A dead voice client would accept songs but never play them
@@ -718,6 +760,7 @@ async def play(interaction: discord.Interaction, query: str):
 
 
 @app_commands.command(name="pause", description="Pause the current song")
+@same_voice_channel()
 async def pause(interaction: discord.Interaction):
     vc = interaction.guild.voice_client
     if vc and vc.is_playing():
@@ -729,6 +772,7 @@ async def pause(interaction: discord.Interaction):
 
 
 @app_commands.command(name="resume", description="Resume the paused song")
+@same_voice_channel()
 async def resume(interaction: discord.Interaction):
     vc = interaction.guild.voice_client
     if vc and vc.is_paused():
@@ -740,6 +784,7 @@ async def resume(interaction: discord.Interaction):
 
 
 @app_commands.command(name="stop", description="Stop playing and clear the queue")
+@same_voice_channel()
 async def stop(interaction: discord.Interaction):
     vc = interaction.guild.voice_client
     if vc is None:
@@ -820,7 +865,7 @@ async def queue_cmd(interaction: discord.Interaction):
             for i, t in enumerate(list(player.queue)[:10]))
         if len(player.queue) > 10:
             lines += f"\n...and {len(player.queue) - 10} more"
-        embed.add_field(name=f"Up next ({len(player.queue)})", value=lines, inline=False)
+        embed.add_field(name=f"Up next ({len(player.queue)})", value=lines[:1024], inline=False)
 
     embed.add_field(name="Loop", value=LOOP_LABELS[player.loop], inline=True)
     embed.add_field(name="Volume", value=f"{int(player.volume * 100)}%", inline=True)
@@ -838,6 +883,7 @@ async def nowplaying(interaction: discord.Interaction):
 
 @app_commands.command(name="volume", description="Set the music volume (0-200%)")
 @app_commands.describe(level="Volume from 0 to 200 (default is 50)")
+@same_voice_channel()
 async def volume(interaction: discord.Interaction, level: app_commands.Range[int, 0, 200]):
     player = get_player(interaction.guild.id)
     player.volume = level / 100
@@ -863,6 +909,7 @@ async def volume(interaction: discord.Interaction, level: app_commands.Range[int
 
 
 @app_commands.command(name="shuffle", description="Shuffle the queue")
+@same_voice_channel()
 async def shuffle(interaction: discord.Interaction):
     player = get_player(interaction.guild.id)
     if len(player.queue) < 2:
@@ -883,6 +930,7 @@ async def shuffle(interaction: discord.Interaction):
     app_commands.Choice(name="Current track", value="single"),
     app_commands.Choice(name="Whole queue", value="queue"),
 ])
+@same_voice_channel()
 async def loop_cmd(interaction: discord.Interaction, mode: app_commands.Choice[str]):
     player = get_player(interaction.guild.id)
     player.loop = mode.value
@@ -891,6 +939,7 @@ async def loop_cmd(interaction: discord.Interaction, mode: app_commands.Choice[s
 
 @app_commands.command(name="remove", description="Remove a song from the queue")
 @app_commands.describe(position="Position in the queue (see /queue)")
+@same_voice_channel()
 async def remove(interaction: discord.Interaction, position: int):
     player = get_player(interaction.guild.id)
     if not 1 <= position <= len(player.queue):
@@ -904,6 +953,7 @@ async def remove(interaction: discord.Interaction, position: int):
 
 
 @app_commands.command(name="clear", description="Clear the queue (keeps the current song)")
+@same_voice_channel()
 async def clear(interaction: discord.Interaction):
     player = get_player(interaction.guild.id)
     count = len(player.queue)
@@ -912,6 +962,7 @@ async def clear(interaction: discord.Interaction):
 
 
 @app_commands.command(name="replay", description="Restart the current song")
+@same_voice_channel()
 async def replay(interaction: discord.Interaction):
     vc = interaction.guild.voice_client
     player = get_player(interaction.guild.id)
@@ -935,4 +986,5 @@ def setup(bot: discord.Client, tree: app_commands.CommandTree) -> None:
     bot.event(on_voice_state_update)
     for command in (join, leave, play, pause, resume, stop, skip, queue_cmd,
                     nowplaying, volume, shuffle, loop_cmd, remove, clear, replay):
+        app_commands.guild_only()(command)
         tree.add_command(command)

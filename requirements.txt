@@ -4,6 +4,5 @@ davey>=0.1.7,<0.2
 PyNaCl
 Flask
 yt-dlp
-google-generativeai
 aiohttp
 imageio-ffmpeg
