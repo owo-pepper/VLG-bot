@@ -2,238 +2,280 @@
 
 <img width="234" height="234" alt="VLG Bot logo" src="https://github.com/user-attachments/assets/04928022-0d2c-4d49-882b-1173a4013042" />
 
-A lightweight Discord bot for server management, entertainment, moderation, music playback, and Gemini-powered replies.
+A Discord bot for moderation, levels, music, fun commands and Gemini-powered replies. It is a personal hobby project written in Python and runs as a single process with a SQLite database.
 
-This is a personal hobby project written in Python. It is designed to run as a single-service Discord bot with a small set of core features, simple configuration, and minimal deployment overhead.
+## Contents
 
-## Overview
-
-VLG Bot includes:
-
-- Discord moderation tools
-- Basic server utility commands
-- AFK tracking and inactivity handling
-- Music playback support
-- Fun and social commands
-- SQLite-backed user statistics and economy-like data
-- Gemini AI replies with optional per-server memory
-
-The bot supports both slash commands and a prefix command system using `!v`.
+- [Features](#features)
+- [Setup](#setup)
+- [Hosting](#hosting)
+- [Commands](#commands)
+- [Levels and level roles](#levels-and-level-roles)
+- [Backups](#backups)
+- [Data storage policy](#data-storage-policy)
+- [Troubleshooting](#troubleshooting)
+- [Project structure](#project-structure)
+- [License](#license)
 
 ## Features
 
-### Moderation and server management
+- **Moderation:** kick, ban, timeout, roles, channel management and optional logs
+- **Levels:** based on message counts, with automatic level roles
+- **Music:** SoundCloud search and links supported by `yt-dlp`, with a queue
+- **Server setup:** welcome messages, log and moderation channels, custom prefix
+- **Utility and fun:** AFK, avatar and profile info, leaderboard, New Year countdown, games and random content
+- **AI replies:** optional Gemini replies with short per-server memory
 
-- Kick and ban members
-- Timeout members
-- Assign and remove roles
-- Create categories and channels
-- Move channels up or down
-- Custom status control
+## Setup
 
-### Utility and social features
+### 1. Create the Discord application
 
-- Ping and latency checks
-- AFK status management
-- User profile and avatar commands
-- Random fun commands and mini-game interactions
-- Server setup and bot administration commands
+1. Create an application and bot in the [Discord Developer Portal](https://discord.com/developers/applications).
+2. Under **Bot**, enable both **Message Content Intent** and **Server Members Intent**.
+3. Copy the bot token. Treat it like a password.
+4. Invite the bot with the `bot` and `applications.commands` scopes.
 
-### Music
+Give it the permissions for the features you use: View Channels, Send Messages, Embed Links, Add Reactions, Read Message History, Connect, Speak, Manage Roles, Manage Channels, Kick Members, Ban Members and Moderate Members.
 
-- Play music in Discord voice channels
-- FFmpeg integration for audio processing
-- YouTube playback via `yt-dlp`
+### 2. Install
 
-### Persistence
-
-- SQLite database for user data and inventory-like records
-- Environment-based configuration
-- Optional keep-alive web endpoint for hosted environments
-
-## Gemini AI replies and server memory
-
-The bot can reply when a member mentions it or directly replies to one of its messages. It keeps a small, server-wide conversation context so it can follow up on recent AI conversations within that server.
-
-### Memory behavior
-
-- Context is isolated by Discord server and shared across that server's channels; it is never shared with another server.
-- Only messages that explicitly mention or reply to the bot are retained.
-- The bot does not ingest ordinary server chat or fetch profile details.
-- The database stores at most the latest 20 AI exchanges per server, retained for up to 30 days.
-- Conversation text is sent to Gemini for inference to answer the request. This is contextual recall, not model training or fine-tuning.
-- Members can run `/ai-memory-forget` to delete their saved AI exchanges in that server.
-- A member with Manage Server can run `/ai-memory-clear` to clear the server's saved AI exchanges.
-
-Because memory is shared within a server, let members know before enabling it. For persistence across host restarts, configure `DB_PATH` to a persistent disk location supported by your host.
-
-## Project structure
-
-```text
-.
-├── .env.example          # Example environment configuration
-├── .gitignore            # Git ignore rules
-├── Dockerfile            # Docker image definition
-├── README.md             # Project documentation
-├── afk.py                # AFK tracking logic
-├── ai_responses.py       # Gemini reply handling
-├── bot.py                # Main bot entry point and command registration
-├── countdown.py          # New Year countdown
-├── env_loader.py         # Loads .env and sets the database location
-├── error_codes.py        # Error code list
-├── fun.py                # Fun commands and message counting
-├── levels.py             # Levels and level roles
-├── music.py              # Music commands and playback logic
-├── requirements.txt      # Python dependencies
-├── scripts/
-│   └── init_db.py        # Initializes the SQLite database
-├── server_setup.py       # Server setup and config helpers
-├── shared.py             # Shared helper functions and permission logic
-├── storage.py            # Saves AFK status and idle voice channels
-└── bot.db                # Generated SQLite database at runtime
-```
-
-The bot entry point is `bot.py`.
-
-## Requirements
-
-- Python 3.11+
-- FFmpeg installed and available on `PATH`
-- A Discord bot token
-- A Gemini API key for AI replies
-
-## Installation
-
-Clone the repository:
+You need Python 3.11 or newer. FFmpeg is recommended; if it isn't installed, the copy bundled with `imageio-ffmpeg` is used.
 
 ```bash
 git clone https://github.com/owo-pepper/VLG-bot.git
 cd VLG-bot
-```
-
-Create and activate a virtual environment:
-
-```bash
-python -m venv .venv
+python3 -m venv .venv
 source .venv/bin/activate
-```
-
-Install dependencies:
-
-```bash
 pip install -r requirements.txt
+cp .env.example .env
 ```
 
-Initialize the database if needed:
+### 3. Configure
 
-```bash
-python scripts/init_db.py
-```
+Fill in `.env`. Variables already set by a host take priority over the file.
 
-## Configuration
+| Variable | Required | Purpose |
+|---|---|---|
+| `TOKEN` | Yes | Discord bot token |
+| `GEMINI_API_KEY` | No | Enables AI replies. Read [AI replies](#ai-replies-gemini) first |
+| `GEMINI_MODEL` | No | Model ID (default `gemini-3.1-flash-lite`) |
+| `AI_PERSONALITY` | No | Replaces the default AI personality |
+| `LOG_GUILD_ID` | No | Server whose log channel receives technical logs |
+| `LOG_LEVEL` | No | For example `INFO` or `DEBUG` |
+| `DB_PATH` | No | Database file (default `bot.db` next to `bot.py`) |
+| `PORT` | No | Port for the keep-alive web page (default `8080`) |
 
-Copy `.env.example` to `.env` and fill it in, or set these environment variables in your deployment environment or shell:
-
-- `TOKEN`: Discord bot token
-- `GEMINI_API_KEY`: Gemini API key
-- `GEMINI_MODEL`: Optional model ID (defaults to `gemini-3.1-flash-lite` in the codebase)
-- `DB_PATH`: Optional SQLite database path; use a persistent location if you need data to survive restarts
-- `PORT`: Optional port for the keep-alive web endpoint
-- `LOG_LEVEL`: Optional logging level, for example `INFO` or `DEBUG`
-- `LOG_GUILD_ID`: Optional server ID whose log channel receives the bot's technical logs
-
-In the Discord Developer Portal, enable Message Content Intent. The bot also needs permission to view and send messages in the relevant channels.
-
-## Running the bot
+### 4. Run
 
 ```bash
 python bot.py
 ```
 
-The bot starts the Discord client and a small Flask keep-alive endpoint for hosted environments.
+Slash commands sync at startup. In each server, run `/setup` to choose channels, the welcome message and an extra prefix.
 
-## Running on a Mac
+## Hosting
 
-After installing, run:
+The bot must run continuously, and its database must be on storage that survives restarts. Run only **one copy** per bot token, or commands and message counts can be handled twice.
+
+### On a Mac
 
 ```bash
-cp .env.example .env
-open -e .env        # add your TOKEN, then save
+source .venv/bin/activate
 caffeinate -i python bot.py
 ```
 
-`caffeinate -i` stops the Mac from idle-sleeping while the bot runs. Closing the lid can still put it to sleep, and the bot is offline while the Mac sleeps.
+`caffeinate -i` stops idle sleep. Closing the lid can still put the Mac to sleep, and the bot is offline while it sleeps.
 
-Data is saved in `bot.db` next to `bot.py`. To back it up, stop the bot and copy that file.
-
-## Docker
-
-Build the image:
+### With Docker (any server or VM)
 
 ```bash
 docker build -t vlg-bot .
+docker run -d --name vlg-bot --restart unless-stopped \
+  --env-file .env -e DB_PATH=/data/bot.db -v vlg-data:/data vlg-bot
+docker logs -f vlg-bot
 ```
 
-Run the container:
+The `vlg-data` volume keeps your data when the container is replaced. In `.env`, don't put quotes or trailing comments around values used by Docker.
+
+To update:
 
 ```bash
-docker run --rm -e TOKEN="your_discord_bot_token" -p 8080:8080 vlg-bot
+git pull
+docker build -t vlg-bot .
+docker rm -f vlg-bot
+# then repeat the `docker run` command above
 ```
 
-## Command usage
+### Google Cloud
 
-The bot supports both slash commands and the `!v` prefix.
+A Compute Engine VM running the Docker commands above works like any other server. At the time of writing (December 2026), the [free tier](https://docs.cloud.google.com/free/docs/free-cloud-features) includes one `e2-micro` VM in `us-west1`, `us-central1` or `us-east1`, 30 GB of standard disk and 1 GB of outbound data per month from North America.
 
-Examples:
+- Music uses outbound data and can pass 1 GB quickly.
+- Check current pricing for anything else, including the VM's external IP address, and set a budget alert.
 
-```text
-!v help
-!v ping
-!v afk
-!v afklist
-!v rate something
-!v 8ball question
+### Render
+
+[Free web services](https://render.com/docs/free) are not suitable for keeping data: they spin down after 15 minutes without inbound traffic, their filesystem is erased on restart, redeploy or spin-down, and they can't use persistent disks. On a paid service, attach a persistent disk and point `DB_PATH` to a file on it. The built-in web page on `PORT` serves Render's web service check.
+
+### YouTube on hosted servers
+
+YouTube may ask hosted servers to sign in to prove they are not a bot. Plain search terms in `/play` use SoundCloud.
+
+## Commands
+
+### Slash commands
+
+| Area | Commands |
+|---|---|
+| Moderation | `/kick` `/ban` `/timeout` `/removetimeout` `/addrole` `/removerole` |
+| Server | `/setup` (also `/setup_wizard`, `/server-setup`) `/createcategory` `/createchannel` `/createvoice` `/movechannel` `/say` `/setstatus` |
+| Levels | `/level` `/levelroles` `/levelsync` |
+| Music | `/join` `/leave` `/play` `/pause` `/resume` `/stop` `/skip` `/queue` `/nowplaying` `/volume` `/shuffle` `/loop` `/remove` `/clear` `/replay` |
+| Utility | `/afk` `/afklist` `/avatar` `/whois` `/newyear` |
+| Fun | `/coinflip` `/rate` `/8ball` `/slap` `/roast` `/qna` `/cat` `/dog` `/meme` `/joke` `/fact` `/ship` `/choose` |
+| AI memory | `/ai-memory-forget` `/ai-memory-clear` |
+
+Losing `/coinflip` gives you a one-minute timeout. Music controls require being in the bot's voice channel (administrators are exempt).
+
+### Prefix commands
+
+`!v help` lists them. A custom prefix set in `/setup` works as well as `!v`.
+
+- `!v leaderboard` shows message totals.
+- `!v leaderboard scan` (Manage Server) rebuilds totals from readable message history. It replaces the current totals, so totals can go down if messages or access are gone.
+- `!inactive <voice_channel_id>` (owner or developers) sets a voice channel to join when idle.
+- `!setup` and `!forcesync` (owner or developers) re-sync slash commands.
+- `!serverlist` (developers) lists the bot's servers.
+
+Developer IDs are set in `TRUSTED_DEV_IDS` in `shared.py`. Change them if you run your own copy: developers pass permission checks in every server.
+
+## Levels and level roles
+
+Every **15 messages** is one level, so level 100 takes 1,500 messages. Change `MESSAGES_PER_LEVEL` in `levels.py` to adjust this.
+
+Roles named like `Level 10`, `lvl-5` or `Lv.20` are detected automatically. Members keep every level role they earn.
+
+1. Give the bot **Manage Roles** and move its role above the level roles.
+2. Run `/levelroles` to check what was detected.
+3. Run `/levelsync` to give existing members their roles.
+
+Roles with administrator or moderation permissions are never given automatically.
+
+## Backups
+
+All data is in one SQLite file. This is safe while the bot runs and keeps the newest 7 backups:
+
+```bash
+python scripts/backup_db.py
 ```
 
-Slash command examples:
+With Docker:
 
-```text
-/setstatus
-/coinflip
-/slap
-/roast
-/createchannel
-/createvoice
-/movechannel
+```bash
+docker exec vlg-bot python scripts/backup_db.py
+docker cp vlg-bot:/data/backups ./backups
 ```
 
-## Database
+Backups run only when you run the script. Keep a copy on another device. They contain the same personal data as the database, so don't share or commit them.
 
-The project uses SQLite for user data and basic economy-style tracking. The database is initialized by `scripts/init_db.py`, and `DB_PATH` can be used to point to a different database file.
-
-- **How and where it is stored:** Data is written to a local SQLite database. The default file is `bot.db`; setting `DB_PATH` (or, for some components, `BOT_DB_PATH`) changes its location. On a hosted deployment, the hosting provider's configured disk determines the physical storage and whether the file survives restarts.
-
-The schema includes tables such as:
-
-- `users`
-- `inventory`
-- `guild_config`
-
-## Notes
-
-- This is a hobby project and not a large-scale production bot framework.
-- The codebase is intentionally compact and easy to extend.
-- Some files may be legacy or duplicate remnants from earlier development iterations.
-
-## License
-
-This project does not currently include a dedicated license file. If you want to use or redistribute it, you should ask the maintainer for permission or a licensing agreement.
+**Restore:** stop the bot, delete any `bot.db-journal`, `bot.db-wal` or `bot.db-shm` files, copy a backup over `bot.db`, then start the bot.
 
 ## Data storage policy
 
-VLG Bot stores only the data needed to provide its features. This section describes the bot's own storage; Discord and Gemini may process data under their respective policies.
+This describes what this code stores and sends. Whoever hosts a copy of the bot is responsible for its data.
 
-- **What is stored:** Discord server and user IDs, economy/leveling data (such as coins, XP, inventory, and cooldowns), server settings, per-server message totals, AFK status and reasons, and idle voice channel choices. If AI memory is used, the bot also stores the prompted conversation text, its reply, and the participating member's ID and names.
-- **How long it is kept:** AI conversation memory is limited to the latest 20 exchanges per server and is removed after 30 days. Other saved records, including economy data, settings, and message totals, have no automatic expiry and remain in the database until removed or the database file is deleted.
-- **AI processing:** When the AI reply feature is used, the relevant prompt and conversation context are sent to Gemini to generate a response. Avoid sharing sensitive information with the bot.
-- **Deletion:** Members can use `/ai-memory-forget` to remove their AI exchanges in a server; a member with Manage Server can use `/ai-memory-clear` to clear that server's AI memory. Other stored records can be removed by deleting the corresponding database data or database file; deleting the file removes all locally stored bot data.
+### Stored in the database
+
+| Data | Contents | Kept for | How to remove |
+|---|---|---|---|
+| Message totals | Server ID, user ID, count (not message text). Levels are calculated from this | Until deleted | Host, manually |
+| Server settings | Channel IDs, welcome message, prefix | Until deleted | Change with `/setup`, or host manually |
+| AFK status | User ID, display name, reason, time | Until the member next sends a message | Send a message |
+| Idle voice channel | Server ID, channel ID | Until replaced or deleted | Host, manually |
+| AI memory | Server ID, user ID, names, prompt, reply, time | Latest 20 exchanges per server, up to 30 days | `/ai-memory-forget`, `/ai-memory-clear` |
+
+- Expired AI memory is deleted at startup and then hourly while the bot runs.
+- Removing the bot from a server does not delete that server's data.
+- Backups keep deleted data until the backup itself is removed.
+- The database is not encrypted by the bot.
+- Databases from older versions may still contain unused economy tables (`users`, `inventory`).
+
+### Read or copied, but not stored in the database
+
+- The bot reads messages to run commands, count them and handle AFK.
+- `!v leaderboard scan` reads accessible message history to count messages.
+- If a server has a log channel (set in `/setup`, or named `#bot-logs`), the bot posts **the text of edited and deleted messages** there, along with join, leave and voice activity. Those posts stay in Discord until removed.
+- Technical logs, which can include server and user IDs, names, search terms and error details, go to the host's console and, if `LOG_GUILD_ID` is set, to that server's log channel.
+
+### AFK across servers
+
+AFK status follows a member across servers the bot shares with them: mentioning them anywhere shows their reason. `/afklist` only lists members of the current server.
+
+### AI replies (Gemini)
+
+When someone mentions the bot or replies to it, the bot sends Google the prompt, the member's display name, username and user ID, and the recent AI exchanges from that server. Memory is shared across a server's channels, including with people who can't see the original channel, so tell members before enabling it.
+
+Google's [Gemini API terms](https://ai.google.dev/gemini-api/terms) apply:
+
+- On **unpaid** services, Google may use content to improve its products and human reviewers may read it. **Paid** services don't use it to improve products, but log it for a limited time for abuse and legal purposes.
+- Apps made available to users in the EEA, Switzerland or the UK may only use **paid** services.
+- The terms require API users to be 18 or older, and don't allow apps directed at or likely to be used by people under 18.
+
+Check the current terms before enabling AI replies. To turn them off, leave `GEMINI_API_KEY` empty.
+
+### Other services
+
+Discord carries all bot activity. `/cat`, `/dog`, `/meme`, `/joke` and `/fact` call public APIs without sending member data. Music lookups send your search or link to SoundCloud or the linked site.
+
+### Deleting data manually
+
+Stop the bot, back up the database, then use `sqlite3 bot.db`, replacing the IDs:
+
+```sql
+DELETE FROM message_counts WHERE guild_id = SERVER_ID AND user_id = USER_ID;
+-- Everything for one server:
+DELETE FROM message_counts WHERE guild_id = SERVER_ID;
+DELETE FROM guild_config WHERE guild_id = SERVER_ID;
+DELETE FROM ai_memory WHERE guild_id = SERVER_ID;
+```
+
+The idle voice channel and AFK list are stored as JSON in the `bot_state` table.
+
+## Troubleshooting
+
+| Problem | Check |
+|---|---|
+| Bot doesn't start | `TOKEN` is set, and both intents are enabled |
+| Slash commands missing | Run `!forcesync`, then restart Discord |
+| Welcome messages missing | A welcome channel is set in `/setup` and the bot can post there |
+| Level roles not given | Manage Roles, role order and `/levelroles` |
+| Levels reset | `DB_PATH` points to the same persistent file as before |
+| No sound | Connect and Speak permissions, and the console's FFmpeg messages |
+
+## Project structure
+
+```text
+.
+├── bot.py              # Entry point, events, moderation commands
+├── afk.py              # AFK status
+├── ai_responses.py     # Gemini replies and memory
+├── countdown.py        # New Year countdown
+├── env_loader.py       # Loads .env and sets the database location
+├── error_codes.py      # Error code list
+├── fun.py              # Fun commands and message counting
+├── levels.py           # Levels and level roles
+├── music.py            # Music playback
+├── server_setup.py     # /setup and server settings
+├── shared.py           # Permissions and shared helpers
+├── storage.py          # AFK and idle channel persistence
+├── scripts/
+│   ├── backup_db.py    # Database backup
+│   └── init_db.py      # Older schema script, not needed to run the bot
+├── Dockerfile
+├── requirements.txt
+└── .env.example
+```
+
+## License
+
+This project does not currently include a license file. If you want to use or redistribute it, ask the maintainer for permission.
