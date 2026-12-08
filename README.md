@@ -128,7 +128,7 @@ YouTube may ask hosted servers to sign in to prove they are not a bot. Plain sea
 | Area | Commands |
 |---|---|
 | Moderation | `/kick` `/ban` `/timeout` `/removetimeout` `/addrole` `/removerole` |
-| Server | `/setup` (also `/setup_wizard`, `/server-setup`) `/createcategory` `/createchannel` `/createvoice` `/movechannel` `/say` `/setstatus` |
+| Server | `/setup` (also `/setup_wizard`, `/server-setup`) `/createcategory` `/createchannel` `/createvoice` `/movechannel` `/say` `/setstatus` (developers only) |
 | Levels | `/level` `/levelroles` `/levelsync` |
 | Music | `/join` `/leave` `/play` `/pause` `/resume` `/stop` `/skip` `/queue` `/nowplaying` `/volume` `/shuffle` `/loop` `/remove` `/clear` `/replay` |
 | Utility | `/afk` `/afklist` `/avatar` `/whois` `/newyear` |

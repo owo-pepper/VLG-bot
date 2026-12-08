@@ -242,8 +242,9 @@ async def handle_prefix_command(message: discord.Message, command: str, args: li
 
     # --- SET STATUS ---
     if command == "setstatus":
-        if not message_is_authorized(message):
-            return await deny_admin()
+        # The status is shared by every server, so server admins can't change it.
+        if not is_dev:
+            return await send("❌ **Access Denied:** Developers only.")
         if not args:
             return await send("❌ **Usage:** `!v setstatus <text>`")
         status_text = " ".join(args)
@@ -924,7 +925,7 @@ async def on_app_command_error(interaction: discord.Interaction, error: app_comm
 
 @tree.command(name="setstatus", description="Change the bot's playing status")
 @app_commands.describe(text="The text you want the bot to display")
-@is_authorized()
+@is_developer()
 async def setstatus(interaction: discord.Interaction, text: str):
     await bot.change_presence(activity=discord.Game(name=text))
     await interaction.response.send_message(
