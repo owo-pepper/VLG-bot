@@ -28,7 +28,8 @@ PREFIX_HELP = (
     "**Moderation:** `kick @member [reason]`, `ban @member [reason]`, "
     "`timeout @member <minutes> [reason]`, `removetimeout @member`, "
     "`addrole @member @role`, `removerole @member @role`\n"
-    "**Server Admin:** `setstatus <text>`, `say <text>`, `createcategory <name>`, "
+    "**Developers:** `setstatus <text>`\n"
+    "**Server Admin:** `say <text>`, `createcategory <name>`, "
     "`createchannel <name> [category_id]`, `createvoice <name> [category_id]`, "
     "`movechannel <#channel|id> <up|down>`, `cleancache`\n\n"
     "**Countdown:** `newyear`\n"
@@ -80,6 +81,20 @@ def hierarchy_error(actor: discord.Member, target: discord.Member,
 
 
 # ----- slash-command check decorators -----
+def is_developer():
+    """Trusted devs only, for settings that affect every server the bot is in."""
+    async def predicate(interaction: discord.Interaction) -> bool:
+        if interaction.user.id in TRUSTED_DEV_IDS:
+            return True
+
+        await interaction.response.send_message(
+            "❌ **Access Denied:** Only an authorized developer can use this command.",
+            ephemeral=True
+        )
+        return False
+    return app_commands.check(predicate)
+
+
 def is_authorized():
     """Devs, the server owner, or any administrator."""
     async def predicate(interaction: discord.Interaction) -> bool:
