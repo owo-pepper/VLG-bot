@@ -22,7 +22,7 @@ PREFIX_HELP = (
     "**Fun:** `coinflip`, `rate <thing>`, `8ball <question>`, "
     "`slap @member`, `roast @member`, `qna [food|gaming|life]`\n"
     "**Utility:** `ping`, `afk [reason]`, `afklist`, `avatar [@member]`, `whois [@member]`, "
-    "`leaderboard [scan]`, `devlist`\n"
+    "`leaderboard [scan]` (or `lb`), `devlist`\n"
     "**Fun Extras:** `cat`, `dog`, `meme`, `joke`, `fact`, `ship @member [@member]`, "
     "`choose <a>, <b>, ...`\n"
     "**Moderation:** `kick @member [reason]`, `ban @member [reason]`, "

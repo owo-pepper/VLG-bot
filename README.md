@@ -141,7 +141,7 @@ Losing `/coinflip` gives you a one-minute timeout. Music controls require being 
 
 `!v help` lists them. A custom prefix set in `/setup` works as well as `!v`.
 
-- `!v leaderboard` shows message totals.
+- `!v leaderboard` (or `!v lb`) shows the top 10 members with their levels and message totals.
 - `!v leaderboard scan` (Manage Server) rebuilds totals from readable message history. It replaces the current totals, so totals can go down if messages or access are gone.
 - `!inactive <voice_channel_id>` (owner or developers) sets a voice channel to join when idle.
 - `!setup` and `!forcesync` (owner or developers) re-sync slash commands.

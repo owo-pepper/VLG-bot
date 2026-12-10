@@ -30,7 +30,7 @@ _COMMANDS = {}
 PREFIX_HELP = (
     "**🎮 Fun & utility (`!v`)**\n"
     "**Random:** `cat`, `dog`, `meme`, `joke`, `fact`, `ship @a [@b]`, `choose a, b, c`\n"
-    "**Info:** `help`, `leaderboard` (server message totals)"
+    "**Info:** `help`, `leaderboard` / `lb` (levels and message totals)"
 )
 
 
@@ -272,7 +272,7 @@ async def handle_prefix(message: discord.Message, command: str, args: list, priv
         return False
 
     cmd = _ALIASES.get(command.lower(), command.lower())
-    if cmd in ("leaderboard", "messages", "top"):
+    if cmd in ("leaderboard", "lb", "messages", "top"):
         if args and args[0].lower() == "scan":
             if not (privileged or message.author.guild_permissions.manage_guild):
                 await message.channel.send("❌ **Access Denied:** Only server managers can scan chat history.")
@@ -299,16 +299,17 @@ async def handle_prefix(message: discord.Message, command: str, args: list, priv
             await message.channel.send("No message activity has been recorded yet. A server manager can run `!v leaderboard scan` to count accessible chat history.")
             return True
 
+        import levels  # imported here because levels.py imports this module
         medals = ("🥇", "🥈", "🥉")
         lines = []
         for rank, (user_id, total) in enumerate(rows, start=1):
             member = message.guild.get_member(user_id)
             name = member.mention if member else f"<@{user_id}>"
             marker = medals[rank - 1] if rank <= len(medals) else f"`{rank}.`"
-            lines.append(f"{marker} {name} — **{total:,}** messages")
+            lines.append(f"{marker} {name} — level **{levels.level_for_messages(total)}** • {total:,} messages")
 
         embed = discord.Embed(
-            title=f"📨 {message.guild.name} — Message Leaderboard",
+            title=f"📨 {message.guild.name} — Level Leaderboard",
             description="\n".join(lines),
             color=discord.Color.blurple(),
         )
