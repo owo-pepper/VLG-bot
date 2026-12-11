@@ -4,6 +4,11 @@
 
 A Discord bot for moderation, levels, music, fun commands and Gemini-powered replies. It is a personal hobby project written in Python and runs as a single process with a SQLite database.
 
+## Privacy Policy and ToS
+
+https://telegra.ph/VLG-Terms-of-Service-12-11
+https://telegra.ph/VLG-Privacy-Policy-12-11
+
 ## Contents
 
 - [Features](#features)
@@ -12,7 +17,7 @@ A Discord bot for moderation, levels, music, fun commands and Gemini-powered rep
 - [Commands](#commands)
 - [Levels and level roles](#levels-and-level-roles)
 - [Backups](#backups)
-- [Data storage policy](#data-storage-policy)
+- [Data storage policy & ToS](#Privacy-Policy-and-ToS)
 - [Troubleshooting](#troubleshooting)
 - [Project structure](#project-structure)
 - [License](#license)
@@ -182,25 +187,6 @@ Backups run only when you run the script. Keep a copy on another device. They co
 
 **Restore:** stop the bot, delete any `bot.db-journal`, `bot.db-wal` or `bot.db-shm` files, copy a backup over `bot.db`, then start the bot.
 
-## Data storage policy
-
-This describes what this code stores and sends. Whoever hosts a copy of the bot is responsible for its data.
-
-### Stored in the database
-
-| Data | Contents | Kept for | How to remove |
-|---|---|---|---|
-| Message totals | Server ID, user ID, message count, XP, time XP was last earned (not message text) | Until deleted | Host, manually |
-| Server settings | Channel IDs, welcome message, prefix | Until deleted | Change with `/setup`, or host manually |
-| AFK status | User ID, display name, reason, time | Until the member next sends a message | Send a message |
-| Idle voice channel | Server ID, channel ID | Until replaced or deleted | Host, manually |
-| AI memory | Server ID, user ID, names, prompt, reply, time | Latest 20 exchanges per server, up to 30 days | `/ai-memory-forget`, `/ai-memory-clear` |
-
-- Expired AI memory is deleted at startup and then hourly while the bot runs.
-- Removing the bot from a server does not delete that server's data.
-- Backups keep deleted data until the backup itself is removed.
-- The database is not encrypted by the bot.
-- Databases from older versions may still contain unused economy tables (`users`, `inventory`).
 
 ### Read or copied, but not stored in the database
 
