@@ -6,8 +6,8 @@ A Discord bot for moderation, levels, music, fun commands and Gemini-powered rep
 
 ## Privacy Policy and ToS
 
-https://telegra.ph/VLG-Terms-of-Service-12-11 & 
-https://telegra.ph/VLG-Privacy-Policy-12-11
+https://telegra.ph/VLG-Privacy-Policy-12-11 & 
+https://telegra.ph/VLG-Terms-of-Service-12-11 
 
 ## Contents
 
