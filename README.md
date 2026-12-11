@@ -11,13 +11,13 @@ https://telegra.ph/VLG-Privacy-Policy-12-11
 
 ## Contents
 
+- [Data storage policy & ToS](#Privacy-Policy-and-ToS)
 - [Features](#features)
 - [Setup](#setup)
 - [Hosting](#hosting)
 - [Commands](#commands)
 - [Levels and level roles](#levels-and-level-roles)
 - [Backups](#backups)
-- [Data storage policy & ToS](#Privacy-Policy-and-ToS)
 - [Troubleshooting](#troubleshooting)
 - [Project structure](#project-structure)
 - [License](#license)
