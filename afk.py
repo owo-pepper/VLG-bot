@@ -8,6 +8,7 @@ import storage
 
 AFK_USERS: dict[int, dict[str, Any]] = storage.load("afk")
 IGNORED_MESSAGES: set[int] = set()
+MAX_REASON_CHARS = 200
 _AI_BOT: discord.Client | None = None
 
 
@@ -36,7 +37,7 @@ def _get_setup_wizard():
 
 
 async def set_afk(member: discord.Member, reason: str = "AFK") -> str:
-    cleaned_reason = str(reason).strip() or "AFK"
+    cleaned_reason = str(reason).strip()[:MAX_REASON_CHARS] or "AFK"
     now = time.time()
     AFK_USERS[member.id] = {
         "name": member.display_name,
@@ -144,7 +145,7 @@ async def afklist_embed(guild: discord.Guild | None) -> discord.Embed:
 
 
 async def prefix_afk(message: discord.Message, reason: str = "AFK") -> str:
-    cleaned_reason = str(reason).strip() or "AFK"
+    cleaned_reason = str(reason).strip()[:MAX_REASON_CHARS] or "AFK"
     if message.author.id in AFK_USERS:
         return "❌ You are already marked as AFK."
 
@@ -174,7 +175,7 @@ async def slash_afk(interaction: discord.Interaction, reason: str = "AFK") -> No
         )
         return
 
-    cleaned_reason = str(reason).strip() or "AFK"
+    cleaned_reason = str(reason).strip()[:MAX_REASON_CHARS] or "AFK"
     await set_afk(interaction.user, cleaned_reason)
     embed = discord.Embed(color=0xF39C12)
     embed.set_author(name="📴 AFK Set")
