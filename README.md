@@ -20,7 +20,7 @@ A Discord bot for moderation, levels, music, fun commands and Gemini-powered rep
 ## Features
 
 - **Moderation:** kick, ban, timeout, roles, channel management and optional logs
-- **Levels:** based on message counts, with automatic level roles
+- **Levels:** based on chat activity, with automatic level roles
 - **Music:** SoundCloud search and links supported by `yt-dlp`, with a queue
 - **Server setup:** welcome messages, log and moderation channels, custom prefix
 - **Utility and fun:** AFK, avatar and profile info, leaderboard, New Year countdown, games and random content
@@ -63,7 +63,7 @@ Fill in `.env`. Variables already set by a host take priority over the file.
 | `LOG_GUILD_ID` | No | Server whose log channel receives technical logs |
 | `LOG_LEVEL` | No | For example `INFO` or `DEBUG` |
 | `DB_PATH` | No | Database file (default `bot.db` next to `bot.py`) |
-| `PORT` | No | Port for the keep-alive web page (default `8080`) |
+| `PORT` | No | Starts a keep-alive web page on this port. Leave empty at home |
 
 ### 4. Run
 
@@ -119,7 +119,7 @@ A Compute Engine VM running the Docker commands above works like any other serve
 
 ### YouTube on hosted servers
 
-YouTube may ask hosted servers to sign in to prove they are not a bot. Plain search terms in `/play` use SoundCloud.
+YouTube may ask hosted servers to sign in to prove they are not a bot. Plain search terms in `/play` use SoundCloud. `/play` only accepts SoundCloud and YouTube links.
 
 ## Commands
 
@@ -144,14 +144,16 @@ Losing `/coinflip` gives you a one-minute timeout. Music controls require being 
 - `!v leaderboard` (or `!v lb`) shows the top 10 members with their levels and message totals.
 - `!v leaderboard scan` (Manage Server) rebuilds totals from readable message history. It replaces the current totals, so totals can go down if messages or access are gone.
 - `!inactive <voice_channel_id>` (owner or developers) sets a voice channel to join when idle.
-- `!setup` and `!forcesync` (owner or developers) re-sync slash commands.
+- `!setup` and `!forcesync` (developers) re-sync slash commands.
 - `!serverlist` (developers) lists the bot's servers.
 
 Developer IDs are set in `TRUSTED_DEV_IDS` in `shared.py`. Change them if you run your own copy: developers pass permission checks in every server.
 
 ## Levels and level roles
 
-Every **15 messages** is one level, so level 100 takes 1,500 messages. Change `MESSAGES_PER_LEVEL` in `levels.py` to adjust this.
+A message earns 1 XP, at most once a minute. Every **15 XP** is one level, so level 100 takes 1,500 XP. Change `XP_PER_LEVEL` in `levels.py` or `XP_COOLDOWN_SECONDS` in `fun.py` to adjust this.
+
+When an older database is upgraded, existing message totals become XP. `!v leaderboard scan` counts at most one XP per minute and never lowers XP.
 
 Roles named like `Level 10`, `lvl-5` or `Lv.20` are detected automatically. Members keep every level role they earn.
 
@@ -188,7 +190,7 @@ This describes what this code stores and sends. Whoever hosts a copy of the bot 
 
 | Data | Contents | Kept for | How to remove |
 |---|---|---|---|
-| Message totals | Server ID, user ID, count (not message text). Levels are calculated from this | Until deleted | Host, manually |
+| Message totals | Server ID, user ID, message count, XP, time XP was last earned (not message text) | Until deleted | Host, manually |
 | Server settings | Channel IDs, welcome message, prefix | Until deleted | Change with `/setup`, or host manually |
 | AFK status | User ID, display name, reason, time | Until the member next sends a message | Send a message |
 | Idle voice channel | Server ID, channel ID | Until replaced or deleted | Host, manually |

@@ -1,8 +1,7 @@
 """
 levels.py - message-based levels and automatic level roles.
 
-Levels come from the message totals fun.py already stores, so there is no
-second counter. Level roles are detected by name ("Level 10", "lvl 5",
+Levels come from the XP fun.py stores: one per message, at most once a minute. Level roles are detected by name ("Level 10", "lvl 5",
 "Lv.20", "⭐ Level 30"), so servers need no setup.
 """
 import logging
@@ -16,9 +15,9 @@ import fun
 
 logger = logging.getLogger("vlg_bot")
 
-# Every level takes the same number of messages.
+# Every level takes the same amount of XP.
 # With 15: level 1 = 15, level 10 = 150, level 50 = 750, level 100 = 1,500.
-MESSAGES_PER_LEVEL = 15
+XP_PER_LEVEL = 15
 
 _ROLE_NAME = re.compile(r"^[\W_]*(?:level|lvl|lv)[\s\-_.:#]*(\d{1,4})(?!\d)", re.IGNORECASE)
 
@@ -38,18 +37,18 @@ PREFIX_HELP = (
 
 
 # ====================== LEVEL MATH ======================
-def messages_for_level(level: int) -> int:
-    return MESSAGES_PER_LEVEL * level
+def xp_for_level(level: int) -> int:
+    return XP_PER_LEVEL * level
 
 
-def level_for_messages(total: int) -> int:
-    return max(total, 0) // MESSAGES_PER_LEVEL
+def level_for_xp(xp: int) -> int:
+    return max(xp, 0) // XP_PER_LEVEL
 
 
-def get_total(guild_id: int, user_id: int) -> int:
+def get_xp(guild_id: int, user_id: int) -> int:
     with fun._db_lock:
         row = fun._db.execute(
-            "SELECT total FROM message_counts WHERE guild_id=? AND user_id=?",
+            "SELECT xp FROM message_counts WHERE guild_id=? AND user_id=?",
             (guild_id, user_id),
         ).fetchone()
     return row[0] if row else 0
@@ -102,17 +101,17 @@ async def give_roles(member: discord.Member, roles: list) -> list:
 
 
 # ====================== MESSAGE HOOK ======================
-async def on_message(message: discord.Message):
+async def on_message(message: discord.Message, gained_xp: bool):
     """Call after fun.on_message, which has already counted this message."""
     member = message.author
     if message.guild is None or member.bot or not isinstance(member, discord.Member):
         return
 
-    total = get_total(message.guild.id, member.id)
-    level = level_for_messages(total)
+    xp = get_xp(message.guild.id, member.id)
+    level = level_for_xp(xp)
     if level == 0 and not any(needed == 0 for needed, _ in find_level_roles(message.guild)):
         return
-    leveled_up = level > level_for_messages(total - 1)
+    leveled_up = gained_xp and level > level_for_xp(xp - 1)
 
     # Checked on every message so members who earned a role earlier catch up.
     added = await give_roles(member, missing_roles(member, level))
@@ -133,15 +132,15 @@ async def on_message(message: discord.Message):
 
 # ====================== COMMAND OUTPUT ======================
 def level_embed(member: discord.Member) -> discord.Embed:
-    total = get_total(member.guild.id, member.id)
-    level = level_for_messages(total)
-    start, goal = messages_for_level(level), messages_for_level(level + 1)
-    filled = int(20 * (total - start) / (goal - start))
+    xp = get_xp(member.guild.id, member.id)
+    level = level_for_xp(xp)
+    start, goal = xp_for_level(level), xp_for_level(level + 1)
+    filled = int(20 * (xp - start) / (goal - start))
 
     embed = discord.Embed(title=f"📈 {member.display_name} — Level {level}", color=discord.Color.blurple())
     embed.description = (
         f"`{'█' * filled}{'░' * (20 - filled)}`\n"
-        f"**{total:,}** messages • **{goal - total:,}** to level {level + 1}"
+        f"**{xp:,}** XP • **{goal - xp:,}** to level {level + 1}"
     )
     upcoming = next(((n, r) for n, r in find_level_roles(member.guild)
                      if n > level and role_problem(member.guild, r) is None), None)
@@ -161,14 +160,14 @@ def level_roles_embed(guild: discord.Guild) -> discord.Embed:
     for needed, role in found:
         problem = role_problem(guild, role)
         status = f"⚠️ skipped: {problem}" if problem else "✅"
-        lines.append(f"{role.mention} — level {needed} ({messages_for_level(needed):,} messages) {status}")
+        lines.append(f"{role.mention} — level {needed} ({xp_for_level(needed):,} XP) {status}")
     text = "\n".join(lines)
     embed.description = text if len(text) <= 4000 else text[:4000].rsplit("\n", 1)[0] + "\n…"
     return embed
 
 
 async def sync_guild(guild: discord.Guild) -> str:
-    """Give every member the level roles their stored message total has earned."""
+    """Give every member the level roles their stored XP has earned."""
     if not any(role_problem(guild, role) is None for _, role in find_level_roles(guild)):
         return "❌ There are no level roles I can assign. Check `!v levelroles`."
     if guild.id in _syncing:
@@ -178,14 +177,14 @@ async def sync_guild(guild: discord.Guild) -> str:
     try:
         with fun._db_lock:
             rows = fun._db.execute(
-                "SELECT user_id, total FROM message_counts WHERE guild_id=?", (guild.id,)
+                "SELECT user_id, xp FROM message_counts WHERE guild_id=?", (guild.id,)
             ).fetchall()
         updated = failed = 0
-        for user_id, total in rows:
+        for user_id, xp in rows:
             member = guild.get_member(user_id)
             if member is None or member.bot:
                 continue
-            wanted = missing_roles(member, level_for_messages(total))
+            wanted = missing_roles(member, level_for_xp(xp))
             if not wanted:
                 continue
             if await give_roles(member, wanted):

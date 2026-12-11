@@ -164,7 +164,7 @@ def rate_comment(score: int) -> str:
 
 def rate_text(thing: str) -> str:
     score = random.randint(0, 10)
-    return (f"**Judgement Time!**\n**Thing:** {thing}\n**Rating:** `{score}/10`"
+    return (f"**Judgement Time!**\n**Thing:** {thing}\n**Rating:** `{score}/10`\n"
             f"*\"{rate_comment(score)}\"*")
 
 

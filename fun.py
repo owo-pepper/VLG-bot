@@ -20,6 +20,23 @@ _db.execute(
     )"""
 )
 _db.commit()
+XP_COOLDOWN_SECONDS = 60
+
+
+def _add_xp_columns(db: sqlite3.Connection) -> None:
+    """Upgrade older databases. Existing totals become XP, so nobody loses a level."""
+    columns = {row[1] for row in db.execute("PRAGMA table_info(message_counts)")}
+    if "xp" in columns and "last_xp_at" in columns:
+        return
+    with db:
+        if "xp" not in columns:
+            db.execute("ALTER TABLE message_counts ADD COLUMN xp INTEGER NOT NULL DEFAULT 0")
+            db.execute("UPDATE message_counts SET xp = total")
+        if "last_xp_at" not in columns:
+            db.execute("ALTER TABLE message_counts ADD COLUMN last_xp_at REAL NOT NULL DEFAULT 0")
+
+
+_add_xp_columns(_db)
 _db_lock = threading.Lock()
 # During a backfill, keep messages sent after its cutoff separate. This lets
 # the scan rebuild historical totals without losing or double-counting new chat.
@@ -209,20 +226,44 @@ class PrefixContext:
 _ALIASES = {"ship": "ship", "choose": "choose", "cat": "cat", "dog": "dog", "meme": "meme", "joke": "joke", "fact": "fact"}
 
 
-async def on_message(message: discord.Message):
-    """Count every message sent by a human member in a guild."""
+async def on_message(message: discord.Message) -> bool:
+    """Count a member's message. Returns True if it also earned XP."""
     if message.guild is None or message.author.bot:
-        return
+        return False
+    key = (message.guild.id, message.author.id)
+    now = message.created_at.timestamp()
     with _db_lock:
         _db.execute(
-            """INSERT INTO message_counts (guild_id, user_id, total) VALUES (?, ?, 1)
-               ON CONFLICT(guild_id, user_id) DO UPDATE SET total = total + 1""",
-            (message.guild.id, message.author.id),
+            """INSERT INTO message_counts (guild_id, user_id, total, xp, last_xp_at)
+               VALUES (?, ?, 1, 1, ?)
+               ON CONFLICT(guild_id, user_id) DO UPDATE SET
+                   total = total + 1,
+                   xp = xp + (excluded.last_xp_at - last_xp_at >= ?),
+                   last_xp_at = CASE WHEN excluded.last_xp_at - last_xp_at >= ?
+                                     THEN excluded.last_xp_at ELSE last_xp_at END""",
+            (*key, now, XP_COOLDOWN_SECONDS, XP_COOLDOWN_SECONDS),
         )
+        row = _db.execute(
+            "SELECT last_xp_at FROM message_counts WHERE guild_id=? AND user_id=?", key
+        ).fetchone()
         _db.commit()
     scan = _active_scans.get(message.guild.id)
     if scan and message.created_at >= scan["cutoff"]:
         scan["live"][message.author.id] += 1
+    return row[0] == now
+
+
+def _store_scan(guild_id: int, totals: Counter, minutes: dict) -> None:
+    """Replace message totals. XP from a scan can raise a member's XP, never lower it."""
+    with _db_lock, _db:
+        _db.execute("UPDATE message_counts SET total = 0 WHERE guild_id=?", (guild_id,))
+        _db.executemany(
+            """INSERT INTO message_counts (guild_id, user_id, total, xp) VALUES (?, ?, ?, ?)
+               ON CONFLICT(guild_id, user_id) DO UPDATE SET
+                   total = excluded.total, xp = MAX(xp, excluded.xp)""",
+            [(guild_id, user_id, total, len(minutes.get(user_id, ())))
+             for user_id, total in totals.items()],
+        )
 
 
 async def _scan_guild_history(guild: discord.Guild, status: discord.Message) -> tuple[int, int]:
@@ -231,6 +272,7 @@ async def _scan_guild_history(guild: discord.Guild, status: discord.Message) -> 
     live_counts = Counter()
     _active_scans[guild.id] = {"cutoff": cutoff, "live": live_counts}
     totals = Counter()
+    minutes = {}
     skipped = 0
     channels = list(guild.text_channels) + list(guild.threads)
     try:
@@ -243,6 +285,8 @@ async def _scan_guild_history(guild: discord.Guild, status: discord.Message) -> 
                 async for old_message in channel.history(limit=None, before=cutoff):
                     if not old_message.author.bot:
                         totals[old_message.author.id] += 1
+                        minute = int(old_message.created_at.timestamp() // XP_COOLDOWN_SECONDS)
+                        minutes.setdefault(old_message.author.id, set()).add(minute)
             except (discord.Forbidden, discord.NotFound):
                 skipped += 1
             except discord.HTTPException:
@@ -255,13 +299,7 @@ async def _scan_guild_history(guild: discord.Guild, status: discord.Message) -> 
                     pass
 
         totals.update(live_counts)
-        with _db_lock:
-            _db.execute("DELETE FROM message_counts WHERE guild_id=?", (guild.id,))
-            _db.executemany(
-                "INSERT INTO message_counts (guild_id, user_id, total) VALUES (?, ?, ?)",
-                [(guild.id, user_id, total) for user_id, total in totals.items()],
-            )
-            _db.commit()
+        _store_scan(guild.id, totals, minutes)
         return sum(totals.values()), skipped
     finally:
         _active_scans.pop(guild.id, None)
@@ -292,7 +330,7 @@ async def handle_prefix(message: discord.Message, command: str, args: list, priv
 
         with _db_lock:
             rows = _db.execute(
-                "SELECT user_id, total FROM message_counts WHERE guild_id=? ORDER BY total DESC, user_id ASC LIMIT 10",
+                "SELECT user_id, total, xp FROM message_counts WHERE guild_id=? ORDER BY xp DESC, total DESC, user_id ASC LIMIT 10",
                 (message.guild.id,),
             ).fetchall()
         if not rows:
@@ -302,11 +340,11 @@ async def handle_prefix(message: discord.Message, command: str, args: list, priv
         import levels  # imported here because levels.py imports this module
         medals = ("🥇", "🥈", "🥉")
         lines = []
-        for rank, (user_id, total) in enumerate(rows, start=1):
+        for rank, (user_id, total, xp) in enumerate(rows, start=1):
             member = message.guild.get_member(user_id)
             name = member.mention if member else f"<@{user_id}>"
             marker = medals[rank - 1] if rank <= len(medals) else f"`{rank}.`"
-            lines.append(f"{marker} {name} — level **{levels.level_for_messages(total)}** • {total:,} messages")
+            lines.append(f"{marker} {name} — level **{levels.level_for_xp(xp)}** • {total:,} messages")
 
         embed = discord.Embed(
             title=f"📨 {message.guild.name} — Level Leaderboard",

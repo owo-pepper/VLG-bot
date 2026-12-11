@@ -88,7 +88,11 @@ intents.members = True
 intents.guilds = True
 intents.voice_states = True
 
-bot = discord.Client(intents=intents)
+# Text typed by members is often repeated back, so never ping @everyone or roles.
+bot = discord.Client(
+    intents=intents,
+    allowed_mentions=discord.AllowedMentions(everyone=False, roles=False),
+)
 tree = app_commands.CommandTree(bot)
 
 # Registers music commands (slash commands)
@@ -676,8 +680,8 @@ async def on_message(message: discord.Message):
     await afk.handle_message(message)
 
     try:
-        await fun.on_message(message)
-        await levels.on_message(message)
+        gained_xp = await fun.on_message(message)
+        await levels.on_message(message, gained_xp)
     except Exception:
         logger.exception("Unhandled error while counting messages / leveling")
 
@@ -687,9 +691,9 @@ async def on_message(message: discord.Message):
     content_lower = content.lower()
 
     if content_lower == "!setup":
-        if not (is_dev or is_owner):
+        if not is_dev:
             await message.channel.send(
-                "❌ **Access Denied:** Only the Server Owner or an authorized developer can initialize the bot.")
+                "❌ **Access Denied:** Developers only. Server owners can use `/setup`.")
             return
 
         status = await message.channel.send("⚙️ *Initializing configuration and syncing slash commands globally...*")
@@ -712,9 +716,8 @@ async def on_message(message: discord.Message):
         return
 
     if content_lower == "!forcesync":
-        if not (is_dev or is_owner):
-            await message.channel.send(
-                "❌ **Access Denied:** Only the Server Owner or an authorized developer can force an update.")
+        if not is_dev:
+            await message.channel.send("❌ **Access Denied:** Developers only.")
             return
 
         status = await message.channel.send("🔄 *Manually broadcasting and refreshing command layout strings globally...*")
@@ -1259,5 +1262,6 @@ if __name__ == "__main__":
     token = os.environ.get("TOKEN")
     if not token:
         raise SystemExit("TOKEN environment variable is not set.")
-    keep_alive()
+    if os.environ.get("PORT"):  # hosts such as Render set this; not needed at home
+        keep_alive()
     bot.run(token)

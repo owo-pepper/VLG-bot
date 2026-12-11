@@ -30,6 +30,7 @@ import time
 from collections import deque
 from dataclasses import dataclass, field
 from typing import Optional
+from urllib.parse import urlsplit
 
 import discord
 import yt_dlp
@@ -264,6 +265,21 @@ class CountingOpusSource(discord.FFmpegOpusAudio):
         super().cleanup()
 
 
+ALLOWED_HOSTS = ("soundcloud.com", "youtube.com", "youtu.be")
+
+
+def is_allowed_url(url: str) -> bool:
+    """Only fetch music sites, never arbitrary or local network addresses."""
+    try:
+        host = (urlsplit(url).hostname or "").rstrip(".")
+    except ValueError:
+        return False
+    # A backslash can make different URL parsers disagree about the host.
+    if "\\" in url:
+        return False
+    return any(host == site or host.endswith("." + site) for site in ALLOWED_HOSTS)
+
+
 def friendly_error(error: Exception) -> str:
     text = str(error)
     low = text.lower()
@@ -280,7 +296,7 @@ def friendly_error(error: Exception) -> str:
     if "age" in low and "restrict" in low:
         return "That video is age-restricted and needs valid cookies."
     if "unsupported url" in low:
-        return "I can only play YouTube links or search terms."
+        return "I can only play SoundCloud or YouTube links, or search terms."
     return text.replace("ERROR: ", "")[:300]
 
 
@@ -669,6 +685,12 @@ async def play(interaction: discord.Interaction, query: str):
             "❌ You need to be in a voice channel!", ephemeral=True)
         return
 
+    is_url = query.startswith(("http://", "https://"))
+    if is_url and not is_allowed_url(query):
+        await interaction.followup.send(
+            "❌ I can only play SoundCloud or YouTube links, or search terms.", ephemeral=True)
+        return
+
     channel = interaction.user.voice.channel
     vc = interaction.guild.voice_client
     if busy_elsewhere(interaction, channel):
@@ -694,7 +716,6 @@ async def play(interaction: discord.Interaction, query: str):
     player.text_channel = interaction.channel
 
     # Anything that isn't a link is treated as a SoundCloud search
-    is_url = query.startswith(("http://", "https://"))
     try:
         data = await extract(query if is_url else f"scsearch1:{query}",
                              allow_playlist=True)
