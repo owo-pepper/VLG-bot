@@ -280,4 +280,4 @@ The idle voice channel and AFK list are stored as JSON in the `bot_state` table.
 
 ## License
 
-This project does not currently include a license file. If you want to use or redistribute it, ask the maintainer for permission.
+This repository uses Prosperity Public License 3.0.0. Please check the License before using any part of the code from the Repository.
