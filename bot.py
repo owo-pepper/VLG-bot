@@ -938,6 +938,7 @@ async def setstatus(interaction: discord.Interaction, text: str):
 
 
 @tree.command(name="say", description="Make the bot repeat a message")
+@app_commands.guild_only()
 @app_commands.describe(message="The text you want the bot to say")
 @is_authorized()
 async def say(interaction: discord.Interaction, message: str):
@@ -946,6 +947,7 @@ async def say(interaction: discord.Interaction, message: str):
 
 
 @tree.command(name="coinflip", description="Flip a coin. Heads you win, Tails you get timed out!")
+@app_commands.guild_only()
 async def coinflip(interaction: discord.Interaction):
     if random.choice(["Heads", "Tails"]) == "Heads":
         await interaction.response.send_message("🪙 **Heads!** You lucked out. You survive... for now.")
@@ -1009,6 +1011,7 @@ async def avatar(interaction: discord.Interaction, target: Optional[discord.Memb
 
 
 @tree.command(name="whois", description="View detailed profile information")
+@app_commands.guild_only()
 @app_commands.describe(target="The server member (leave empty for yourself)")
 async def whois(interaction: discord.Interaction, target: Optional[discord.Member] = None):
     await interaction.response.send_message(
@@ -1027,6 +1030,7 @@ async def qna(interaction: discord.Interaction, topic: Optional[str] = None):
 # skip the "equal or higher role" check (the bot's own role must still be high enough).
 
 @tree.command(name="kick", description="Kick a member from the server")
+@app_commands.guild_only()
 @app_commands.describe(member="The member to kick", reason="Reason for the kick")
 @dev_or_permissions(kick_members=True)
 async def kick(interaction: discord.Interaction, member: discord.Member, reason: str = "No reason provided"):
@@ -1044,6 +1048,7 @@ async def kick(interaction: discord.Interaction, member: discord.Member, reason:
 
 
 @tree.command(name="ban", description="Ban a member from the server")
+@app_commands.guild_only()
 @app_commands.describe(
     member="The member to ban",
     reason="Reason for the ban",
@@ -1069,6 +1074,7 @@ async def ban(
 
 
 @tree.command(name="timeout", description="Timeout a member")
+@app_commands.guild_only()
 @app_commands.describe(
     member="The member to timeout",
     minutes="Minutes to last",
@@ -1095,6 +1101,7 @@ async def timeout(
 
 
 @tree.command(name="removetimeout", description="Remove timeout from a member")
+@app_commands.guild_only()
 @app_commands.describe(member="The member to remove timeout from")
 @dev_or_permissions(moderate_members=True)
 async def removetimeout(interaction: discord.Interaction, member: discord.Member):
@@ -1107,6 +1114,7 @@ async def removetimeout(interaction: discord.Interaction, member: discord.Member
 
 
 @tree.command(name="addrole", description="Give a role to a member")
+@app_commands.guild_only()
 @app_commands.describe(member="The member", role="The role to give")
 @dev_or_permissions(manage_roles=True)
 async def addrole(interaction: discord.Interaction, member: discord.Member, role: discord.Role):
@@ -1127,6 +1135,7 @@ async def addrole(interaction: discord.Interaction, member: discord.Member, role
 
 
 @tree.command(name="removerole", description="Remove a role from a member")
+@app_commands.guild_only()
 @app_commands.describe(member="The member", role="The role to remove")
 @dev_or_permissions(manage_roles=True)
 async def removerole(interaction: discord.Interaction, member: discord.Member, role: discord.Role):
@@ -1149,6 +1158,7 @@ async def removerole(interaction: discord.Interaction, member: discord.Member, r
 # ====================== SLASH UTILITY CREATION COMMANDS ======================
 
 @tree.command(name="createcategory", description="Create a new category channel in the server.")
+@app_commands.guild_only()
 @app_commands.describe(name="The name of the new category")
 @is_authorized()
 async def createcategory(interaction: discord.Interaction, name: str):
@@ -1163,6 +1173,7 @@ async def createcategory(interaction: discord.Interaction, name: str):
 
 
 @tree.command(name="createchannel", description="Create a new text channel inside an optional category.")
+@app_commands.guild_only()
 @app_commands.describe(name="The name of the text channel", category="The category folder to place this channel into")
 @is_authorized()
 async def createchannel(
@@ -1185,6 +1196,7 @@ async def createchannel(
 
 
 @tree.command(name="createvoice", description="Create a new voice channel inside an optional category.")
+@app_commands.guild_only()
 @app_commands.describe(name="The name of the voice channel", category="The category folder to place this voice channel into")
 @is_authorized()
 async def createvoice(
@@ -1206,6 +1218,7 @@ async def createvoice(
 
 
 @tree.command(name="movechannel", description="Move a channel, voice channel, or category up or down.")
+@app_commands.guild_only()
 @app_commands.describe(target="The channel, voice channel, or category folder you want to move", direction="Choose whether to nudge it Up or Down")
 @app_commands.choices(direction=[
     app_commands.Choice(name="🔼 Move Up", value="up"),

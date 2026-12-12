@@ -102,6 +102,9 @@ FFMPEG_OPTIONS = {
 # YouTube stream links expire; refresh them if a song waited this long (seconds).
 STREAM_MAX_AGE = 300
 
+# Most tracks one /play may add from a playlist or profile.
+MAX_PLAYLIST_TRACKS = 50
+
 LOOP_LABELS = {"off": "Off", "single": "Current track", "queue": "Whole queue"}
 
 client: Optional[discord.Client] = None   # set by setup()
@@ -303,7 +306,9 @@ def friendly_error(error: Exception) -> str:
 # 🔧 FIX: Added option to dynamically toggle structural playlist parsing rules
 def _extract_sync(query: str, allow_playlist: bool = False) -> dict:
     opts = YTDL_OPTIONS.copy()
-    if not allow_playlist:
+    if allow_playlist:
+        opts["playlistend"] = MAX_PLAYLIST_TRACKS
+    else:
         opts["noplaylist"] = True
     with yt_dlp.YoutubeDL(opts) as ydl:
         return ydl.extract_info(query, download=False)
@@ -753,7 +758,8 @@ async def play(interaction: discord.Interaction, query: str):
 
         embed = discord.Embed(color=0x1DB954)
         embed.set_author(name="📁 Collection Playlist Loaded")
-        embed.description = f"Successfully loaded **{len(valid_tracks)}** tracks from the profile folder!"
+        embed.description = (f"Successfully loaded **{len(valid_tracks)}** tracks from the profile folder! "
+                             f"(limit: {MAX_PLAYLIST_TRACKS} per `/play`)")
         embed.set_footer(text=f"Requested by {interaction.user.display_name}")
         await interaction.followup.send(embed=embed)
 
