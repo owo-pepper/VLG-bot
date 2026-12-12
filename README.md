@@ -140,6 +140,8 @@ YouTube may ask hosted servers to sign in to prove they are not a bot. Plain sea
 | Fun | `/coinflip` `/rate` `/8ball` `/slap` `/roast` `/qna` `/cat` `/dog` `/meme` `/joke` `/fact` `/ship` `/choose` |
 | AI memory | `/ai-memory-forget` `/ai-memory-clear` |
 
+Each member can get one AI reply every 10 seconds per server, and one `/play` adds at most 50 playlist tracks.
+
 Losing `/coinflip` gives you a one-minute timeout. Music controls require being in the bot's voice channel (administrators are exempt).
 
 ### Prefix commands

@@ -22,6 +22,7 @@ DEFAULT_MODEL = "gemini-3.1-flash-lite"
 MAX_MEMORY_EXCHANGES = 20
 MEMORY_RETENTION_SECONDS = 30 * 24 * 60 * 60
 MAX_PROMPT_CHARS = 4000
+AI_COOLDOWN_SECONDS = 10
 
 # Override the defaults by setting AI_PERSONALITY in the deployment environment.
 DEFAULT_PERSONALITY = (
@@ -46,6 +47,7 @@ DEFAULT_PERSONALITY = (
 _db_lock = threading.Lock()
 _db: sqlite3.Connection | None = None
 _guild_locks: dict[int, asyncio.Lock] = {}
+_last_reply_at: dict[tuple[int, int], float] = {}
 
 
 def _get_db() -> sqlite3.Connection:
@@ -269,6 +271,17 @@ async def _generate(
     return text
 
 
+def _on_cooldown(guild_id: int, user_id: int) -> bool:
+    """One AI reply per member per server every AI_COOLDOWN_SECONDS."""
+    key = (guild_id, user_id)
+    now = time.monotonic()
+    last = _last_reply_at.get(key)
+    if last is not None and now - last < AI_COOLDOWN_SECONDS:
+        return True
+    _last_reply_at[key] = now
+    return False
+
+
 async def handle_ai_reply(bot: discord.Client, message: discord.Message) -> bool:
     """Reply using recent AI conversations scoped to this Discord server."""
     if message.guild is None or message.author.bot or bot.user is None:
@@ -281,6 +294,13 @@ async def handle_ai_reply(bot: discord.Client, message: discord.Message) -> bool
 
     if mentioned:
         message.mentions = [user for user in message.mentions if user.id != bot.user.id]
+
+    if _on_cooldown(message.guild.id, message.author.id):
+        try:
+            await message.add_reaction("⏳")
+        except discord.HTTPException:
+            pass
+        return True
 
     api_key = os.environ.get("GEMINI_API_KEY")
     if not api_key:
